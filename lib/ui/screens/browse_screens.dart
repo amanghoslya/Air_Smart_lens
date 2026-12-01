@@ -86,11 +86,20 @@ class AccountScreenWidget extends ConsumerWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         const Hd('Account', right: BagBtn(), noBack: true),
-        Display(name, margin: const EdgeInsets.only(top: 4, bottom: 6)),
-        Muted(
-          '$tier · ${s.persona == 'owner' ? 'Owner' : s.persona == 'staff' ? 'Staff login' : 'Sub-customer'}',
-          small: false,
-          margin: const EdgeInsets.only(bottom: 14),
+        GestureDetector(
+          onTap: () => s.go('profile'),
+          behavior: HitTestBehavior.opaque,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Display(name, margin: const EdgeInsets.only(top: 4, bottom: 6)),
+              Muted(
+                '$tier · ${s.persona == 'owner' ? 'Owner' : s.persona == 'staff' ? 'Staff login' : 'Sub-customer'}',
+                small: false,
+                margin: const EdgeInsets.only(bottom: 14),
+              ),
+            ],
+          ),
         ),
         if (s.persona != 'sub')
           CardBox(
@@ -103,6 +112,11 @@ class AccountScreenWidget extends ConsumerWidget {
             ]),
           ),
         Gap([
+          item(
+            'Profile',
+            'Personal and business details',
+            () => s.go('profile'),
+          ),
           if (s.persona != 'sub') ...[
             item(
               'Ledger',
@@ -110,12 +124,18 @@ class AccountScreenWidget extends ConsumerWidget {
               () => s.go('ledger'),
             ),
             item('Invoices', 'PDFs of every bill', () => s.go('invoices')),
+            item(
+              'Transactions',
+              'Payments and credit notes',
+              () => s.go('transactions'),
+            ),
           ],
           item('Favorites', s.favSub, () => s.go('wishlist')),
           if (s.persona == 'owner')
             item(
               'Staff logins',
               'Show prices · show availability · add to cart · place order',
+              
               () => s.go('stafflogins'),
             ),
           item(

@@ -542,6 +542,9 @@ class AppState extends ChangeNotifier {
   final ValueNotifier<bool?> darkN = ValueNotifier(null);
   String rgType = LensType.sv; // Shop by range
   int rgI = 0;
+  String rgCode = '';
+  String rgRead = '';
+  String rgGroup = '';
   int bulkPre = 0; // sold-out boxes pre-ordered by the last Add of a grid
   List<String> myQR = []; // QR labels made on this phone
   int welcomeI = -1;
@@ -2196,8 +2199,11 @@ class AppState extends ChangeNotifier {
     }
   }
 
-  void pickRangeCode(int i) {
+  void pickRangeCode(int i, {String? code, String? read, String? group}) {
     rgI = i;
+    if (code != null) rgCode = code;
+    if (read != null) rgRead = read;
+    if (group != null) rgGroup = group;
     go('rangeprods');
   }
 

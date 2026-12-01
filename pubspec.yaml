@@ -19,6 +19,7 @@ dependencies:
   mobile_scanner: ^7.5.0
   # The QR label PDF goes out through the phone's share sheet (save, print, WhatsApp).
   share_plus: '>=11.0.0 <13.0.0'
+  path_provider: ^2.1.5
   # The cart reminder 10 minutes after the app goes to the background (3 Nov).
   flutter_local_notifications: '>=18.0.0 <21.0.0'
   timezone: ^0.10.0
@@ -34,6 +35,7 @@ dependencies:
   retrofit: ^4.10.0
   logger: ^2.8.0
   json_annotation: ^4.12.0
+  image_picker: ^1.2.2
 
 
 dev_dependencies:

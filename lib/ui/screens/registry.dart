@@ -5,7 +5,10 @@ import '../shell.dart';
 import 'browse_screens.dart';
 import 'menu_screens.dart';
 import 'order_screens.dart';
+import 'invoices_screen.dart';
+import 'transactions_screen.dart';
 import 'parcel_screens.dart';
+import 'profile_screen.dart';
 import 'range_screens.dart';
 import 'rx_screens.dart';
 import 'scan_screen.dart';
@@ -30,6 +33,7 @@ const Map<String, ScreenBuilder> screens = {
   'placed': placedScreen,
   'orders': ordersScreen,
   'account': accountScreen,
+  'profile': profileScreen,
   'brands': brandsScreen,
   'brand': brandScreen,
   'stocktype': stockTypeScreen,

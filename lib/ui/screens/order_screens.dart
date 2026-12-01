@@ -1,4 +1,10 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../Screens/Home_Screen/Provider/OrderListProvider.dart';
+import '../../core/AuthService/AuthServiceProvider.dart';
+import '../../core/Data/responseModel/OrderListResModel.dart' hide Data;
+import 'order_detail_view_screen.dart';
 
 import '../../core/brands.dart';
 import '../../core/format.dart';
@@ -742,102 +748,1298 @@ ScreenView placedScreen(BuildContext context, AppState s) {
 
 // ---------------------------------------------------------------- orders
 
-ScreenView ordersScreen(BuildContext context, AppState s) {
-  final c = context.c;
-  final lo = s.lastOrder;
-  final open = lo != null && lo.open;
-  final rows = <({String id, String d, String st, String k, String t, String? cr, int? i, bool cur})>[
-    if (lo != null && lo.as == 'owner')
-      (
-        id: lo.number,
-        d: 'Today',
-        st: lo.cancelled ? 'Cancelled' : 'Received',
-        k: lo.cancelled ? 'bad' : 'n',
-        t: '${jsNum(lo.n)} pairs${s.showPrice ? ' · ${money(lo.v)}' : ''}',
-        cr: null,
-        i: null,
-        cur: true,
-      ),
-    for (final o in s.content.orderHistory)
-      (
-        id: o.id,
-        d: o.date,
-        st: o.status,
-        k: o.kind,
-        t: '${o.pairs} pairs${s.showPrice && o.value != null ? ' · ${money(o.value!)}' : ''}',
-        cr: o.courier,
-        i: o.repeatIndex,
-        cur: false,
-      ),
-  ];
-  return ScreenView([
-    const Hd('Orders', right: BagBtn(), noBack: true),
-    Gap([
-      for (final o in rows)
-        CardBox(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Row(
+ScreenView ordersScreen(BuildContext context, AppState s) => ScreenView([
+      OrdersScreenWidget(s: s),
+    ]);
+
+class OrdersScreenWidget extends ConsumerWidget {
+  final AppState s;
+  const OrdersScreenWidget({super.key, required this.s});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final c = context.c;
+    final orderListAsync = ref.watch(orderListProvider);
+
+    return orderListAsync.when(
+      loading: () => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const Hd('Orders', right: BagBtn(), noBack: true),
+          SizedBox(
+            height: MediaQuery.of(context).size.height * 0.65,
+            child: Center(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
                 children: [
-                  Expanded(
-                    child: Text.rich(
-                      TextSpan(
-                        children: [
+                  const LoaderLens(),
+                  const SizedBox(height: 16),
+                  Text(
+                    'Loading orders...',
+                    style: TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w500,
+                      color: c.ink2,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+      error: (e, st) => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const Hd('Orders', right: BagBtn(), noBack: true),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 40),
+            child: Center(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(Icons.error_outline_rounded, size: 48, color: c.bad),
+                  const SizedBox(height: 16),
+                  Text(
+                    'Failed to load orders',
+                    style: TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.bold,
+                      color: c.ink,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    e.toString(),
+                    textAlign: TextAlign.center,
+                    style: TextStyle(fontSize: 12.5, color: c.ink2),
+                  ),
+                  const SizedBox(height: 20),
+                  SBtn('Retry', onTap: () => ref.refresh(orderListProvider)),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+      data: (res) => _buildOrdersList(context, ref, res.data?.list),
+    );
+  }
+
+  Widget _buildOrdersList(
+    BuildContext context,
+    WidgetRef ref,
+    List<ListElement>? apiOrders,
+  ) {
+    final c = context.c;
+    final orders = apiOrders ?? [];
+
+    if (orders.isEmpty) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const Hd('Orders', right: BagBtn(), noBack: true),
+          Padding(
+            padding: const EdgeInsets.only(top: 50),
+            child: Column(
+              children: [
+                const EmptyState('No orders yet', 'When you place an order, it will appear here.'),
+                const SizedBox(height: 20),
+                SBtn('Refresh', onTap: () => ref.refresh(orderListProvider)),
+              ],
+            ),
+          ),
+        ],
+      );
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const Hd('Orders', right: BagBtn(), noBack: true),
+        Gap([
+          for (final o in orders) _buildApiOrderCard(context, ref, o, c),
+        ]),
+      ],
+    );
+  }
+
+  Widget _buildApiOrderCard(BuildContext context, WidgetRef ref, ListElement o, AppColors c) {
+    final isDark = c.dark;
+    final orderNum = (o.orderNumber != null && o.orderNumber!.isNotEmpty)
+        ? o.orderNumber!
+        : (o.id != null && o.id!.length >= 8 ? '#${o.id!.substring(o.id!.length - 8)}' : '#Order');
+    final displayOrderNum = orderNum.startsWith('#') ? orderNum : '#$orderNum';
+
+    final dateStr = _formatDate(o);
+    final statusStr = _statusText(o.status);
+    final statusK = _statusKind(o.status);
+    final isCancelled = (o.status?.toUpperCase() == 'CANCELLED') || (o.isDeleted == true);
+    final isStockWait = !isCancelled && (o.isStockWait == true || o.status?.toUpperCase() == 'AWAITING_STOCK');
+    final isUrgent = !isCancelled && o.isUrgent == true;
+    final orderType = (!isCancelled && o.orderType != null && o.orderType!.isNotEmpty) ? titlecase(o.orderType!) : null;
+    final paymentMode = (!isCancelled && o.paymentMode != null && o.paymentMode!.isNotEmpty) ? titlecase(o.paymentMode!) : null;
+
+    final items = o.items ?? [];
+    var totalPcs = 0;
+    if (items.isNotEmpty) {
+      for (final it in items) {
+        totalPcs += (it.requestedQuantity ?? it.allocatedQuantity ?? it.unitQuantity ?? 1);
+      }
+    } else if (o.cartonsCount != null && o.cartonsCount! > 0) {
+      totalPcs = o.cartonsCount! * 2;
+    }
+    final totalPairs = (totalPcs / 2);
+    final pairsText =
+        totalPairs > 0 ? '${totalPairs % 1 == 0 ? totalPairs.toInt() : totalPairs} pair${totalPairs == 1 ? '' : 's'}' : (totalPcs > 0 ? '$totalPcs pcs' : '');
+
+    // Product preview string
+    String? productPreview;
+    if (items.isNotEmpty) {
+      final first = items.first;
+      final brand = first.productId?.brand?.trim() ?? '';
+      final lensType = first.productId?.lensType?.trim() ?? '';
+      final coating = first.productId?.coating?.trim() ?? '';
+      final parts = [if (brand.isNotEmpty) brand, if (lensType.isNotEmpty) lensType, if (coating.isNotEmpty) coating];
+      if (parts.isNotEmpty) {
+        productPreview = parts.join(' · ');
+        if (items.length > 1) {
+          productPreview += ' (+${items.length - 1} more)';
+        }
+      }
+    }
+
+    // Courier info
+    final courier = o.deliveryPartner?.trim();
+    final tracking = o.trackingNumber?.trim();
+    final courierInfo = (courier != null && courier.isNotEmpty)
+        ? '$courier${tracking != null && tracking.isNotEmpty ? ' · $tracking' : ''}'
+        : (tracking != null && tracking.isNotEmpty ? 'Tracking: $tracking' : null);
+
+    void openDetailScreen() {
+      Navigator.of(context).push(
+        MaterialPageRoute(
+          builder: (_) => OrderDetailViewScreen(
+            order: o,
+            orderId: (o.id != null && o.id!.isNotEmpty) ? o.id! : (o.orderNumber ?? ''),
+            mockId: displayOrderNum,
+            mockDate: dateStr,
+            mockStatus: statusStr,
+            mockStatusKind: statusK,
+            mockText: pairsText.isNotEmpty ? pairsText : (orderType ?? 'Order'),
+            mockCourier: courierInfo,
+            s: s,
+          ),
+        ),
+      );
+    }
+
+    return CardBox(
+      child: InkWell(
+        onTap: openDetailScreen,
+        borderRadius: BorderRadius.circular(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            // Row 1: Order Number + Placed Date + Status Pill
+            Row(
+              children: [
+                Expanded(
+                  child: Text.rich(
+                    TextSpan(
+                      children: [
+                        TextSpan(
+                          text: displayOrderNum,
+                          style: TextStyle(fontWeight: FontWeight.w700, fontSize: 15, color: c.ink),
+                        ),
+                        if (dateStr.isNotEmpty)
                           TextSpan(
-                            text: o.id,
-                            style: TextStyle(fontWeight: FontWeight.w600, color: c.ink),
+                            text: ' · $dateStr',
+                            style: TextStyle(fontSize: 13, color: c.ink2),
                           ),
-                          TextSpan(
-                            text: ' · ${o.d}',
-                            style: TextStyle(color: c.ink2),
+                      ],
+                    ),
+                  ),
+                ),
+                Pill(statusStr, kind: statusK),
+              ],
+            ),
+
+            // Row 2: Badges (Order type, Urgent, Stock wait, Payment)
+            if (orderType != null || isUrgent || isStockWait || paymentMode != null) ...[
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 6,
+                runSpacing: 4,
+                children: [
+                  if (orderType != null)
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                      decoration: BoxDecoration(
+                        color: isDark ? const Color(0xFF1E2430) : const Color(0xFFF1F5F9),
+                        borderRadius: BorderRadius.circular(6),
+                      ),
+                      child: Text(
+                        orderType,
+                        style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: c.ink),
+                      ),
+                    ),
+                  if (isUrgent)
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                      decoration: BoxDecoration(
+                        color: isDark ? const Color(0xFF381E1E) : const Color(0xFFFEE2E2),
+                        borderRadius: BorderRadius.circular(6),
+                      ),
+                      child: Text(
+                        '⚡ Urgent',
+                        style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: c.bad),
+                      ),
+                    ),
+                  if (isStockWait)
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                      decoration: BoxDecoration(
+                        color: isDark ? const Color(0xFF382A14) : const Color(0xFFFEF3C7),
+                        borderRadius: BorderRadius.circular(6),
+                      ),
+                      child: Text(
+                        '⏳ Awaiting stock',
+                        style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: isDark ? const Color(0xFFE5A93C) : const Color(0xFFB45309)),
+                      ),
+                    ),
+                  if (paymentMode != null)
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                      decoration: BoxDecoration(
+                        color: isDark ? const Color(0xFF1B2332) : const Color(0xFFEEF2F6),
+                        borderRadius: BorderRadius.circular(6),
+                      ),
+                      child: Text(
+                        '💳 $paymentMode',
+                        style: TextStyle(fontSize: 11, fontWeight: FontWeight.w500, color: c.ink2),
+                      ),
+                    ),
+                ],
+              ),
+            ],
+
+            // Row 3: Items summary & product preview
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      if (pairsText.isNotEmpty)
+                        Text(
+                          pairsText,
+                          style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: c.ink),
+                        ),
+                      if (productPreview != null) ...[
+                        const SizedBox(height: 2),
+                        Text(
+                          productPreview,
+                          style: TextStyle(fontSize: 12, color: c.ink2),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ],
+                      if (courierInfo != null) ...[
+                        const SizedBox(height: 2),
+                        Text(
+                          '🚚 $courierInfo',
+                          style: TextStyle(fontSize: 11.5, color: c.ink2),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+                if (s.showPrice && o.totalAmount != null)
+                  Text(
+                    money(o.totalAmount!),
+                    style: TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.bold,
+                      color: c.ink,
+                    ),
+                  ),
+              ],
+            ),
+
+            if (isStockWait) ...[
+              const SizedBox(height: 12),
+              GestureDetector(
+                onTap: () => _showDispatchAvailableDialog(context, ref, o),
+                child: Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8.5),
+                  decoration: BoxDecoration(
+                    color: isDark ? const Color(0xFF382A14) : const Color(0xFFFAF5EE),
+                    border: Border.all(
+                      color: isDark ? const Color(0xFF6B4E1B) : const Color(0xFFB47E35),
+                      width: 1.2,
+                    ),
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                  alignment: Alignment.center,
+                  child: Text(
+                    'Dispatch available',
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                      color: isDark ? const Color(0xFFE5A93C) : const Color(0xFF966016),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+
+            // Row 4: Action buttons
+            const SizedBox(height: 12),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                SBtn(
+                  'View details',
+                  onTap: openDetailScreen,
+                ),
+                SBtn(
+                  'Tracking photo',
+                  onTap: () {
+                    final img = o.receiptImageUrl?.trim();
+                    if (img != null && img.isNotEmpty) {
+                      _showReceiptDialog(context, img);
+                    } else {
+                      s.info('Courier receipt photo with the tracking number opens here');
+                    }
+                  },
+                ),
+                SBtn(
+                  'Invoice PDF',
+                  onTap: () => s.info('Invoice PDF opens here, ready to share'),
+                ),
+                if (!isCancelled)
+                  GestureDetector(
+                    onTap: () => _showCancelOrderDialog(context, ref, o),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 7),
+                      decoration: BoxDecoration(
+                        color: isDark ? const Color(0xFF381E24) : const Color(0xFFFFF1F2),
+                        border: Border.all(
+                          color: isDark ? const Color(0xFF7F2330) : const Color(0xFFFDA4AF),
+                        ),
+                        borderRadius: BorderRadius.circular(999),
+                      ),
+                      alignment: Alignment.center,
+                      child: Text(
+                        'Cancel order',
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w600,
+                          color: isDark ? const Color(0xFFFB7185) : const Color(0xFFE11D48),
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _showReceiptDialog(BuildContext context, String url) {
+    final c = context.c;
+    final isDark = c.dark;
+    showDialog(
+      context: context,
+      builder: (ctx) => Dialog(
+        backgroundColor: Colors.transparent,
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(16),
+          child: Container(
+            color: isDark ? const Color(0xFF161922) : Colors.white,
+            padding: const EdgeInsets.all(12),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text('Courier Receipt', style: TextStyle(fontWeight: FontWeight.bold, color: isDark ? Colors.white : Colors.black)),
+                    IconButton(
+                      icon: Icon(Icons.close, size: 20, color: isDark ? Colors.white70 : Colors.black87),
+                      onPressed: () => Navigator.of(ctx).pop(),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                InteractiveViewer(
+                  child: Image.network(
+                    url,
+                    fit: BoxFit.contain,
+                    errorBuilder: (_, __, ___) => const Padding(
+                      padding: EdgeInsets.all(24),
+                      child: Text('Unable to load receipt image'),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _showDispatchAvailableDialog(BuildContext context, WidgetRef ref, ListElement o) {
+    final c = context.c;
+    final isDark = c.dark;
+    final orderNum = (o.orderNumber != null && o.orderNumber!.isNotEmpty)
+        ? (o.orderNumber!.startsWith('#') ? o.orderNumber! : '#${o.orderNumber}')
+        : (o.id != null && o.id!.length >= 8 ? '#${o.id!.substring(o.id!.length - 8)}' : '#Order');
+
+    bool isSubmitting = false;
+    String? errorMessage;
+
+    showDialog(
+      context: context,
+      barrierDismissible: true,
+      builder: (ctx) => StatefulBuilder(
+        builder: (context, setModalState) {
+          return Dialog(
+            backgroundColor: Colors.transparent,
+            insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(20),
+              child: Container(
+                color: isDark ? const Color(0xFF161922) : Colors.white,
+                padding: const EdgeInsets.fromLTRB(20, 20, 20, 18),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    // Header: Title + Subtitle + Close button
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'Dispatch Available Items?',
+                                style: TextStyle(
+                                  fontSize: 18,
+                                  fontWeight: FontWeight.w700,
+                                  color: isDark ? Colors.white : const Color(0xFF111827),
+                                ),
+                              ),
+                              const SizedBox(height: 4),
+                              Text(
+                                'Order $orderNum',
+                                style: TextStyle(
+                                  fontSize: 13,
+                                  color: isDark ? Colors.white60 : const Color(0xFF6B7280),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        InkWell(
+                          onTap: isSubmitting ? null : () => Navigator.of(ctx).pop(),
+                          borderRadius: BorderRadius.circular(999),
+                          child: Container(
+                            width: 32,
+                            height: 32,
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              border: Border.all(
+                                color: isDark ? const Color(0xFF334155) : const Color(0xFFE5E7EB),
+                              ),
+                            ),
+                            child: Icon(
+                              Icons.close,
+                              size: 16,
+                              color: isDark ? Colors.white70 : const Color(0xFF6B7280),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+
+                    const SizedBox(height: 16),
+                    Divider(height: 1, color: isDark ? const Color(0xFF262D3D) : const Color(0xFFF1F5F9)),
+                    const SizedBox(height: 16),
+
+                    // Description
+                    Text(
+                      'Unavailable or out-of-stock lens powers will be removed from this order, and all currently available lenses will be processed immediately for dispatch:',
+                      style: TextStyle(
+                        fontSize: 13.5,
+                        color: isDark ? Colors.white70 : const Color(0xFF374151),
+                        height: 1.4,
+                      ),
+                    ),
+
+                    const SizedBox(height: 16),
+
+                    // Bullets box
+                    Container(
+                      padding: const EdgeInsets.all(14),
+                      decoration: BoxDecoration(
+                        color: isDark ? const Color(0xFF1E2430) : const Color(0xFFFAF8F5),
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(
+                          color: isDark ? const Color(0xFF334155) : const Color(0xFFF0ECE4),
+                        ),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          // Bullet 1
+                          Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Container(
+                                margin: const EdgeInsets.only(top: 6),
+                                width: 5,
+                                height: 5,
+                                decoration: const BoxDecoration(
+                                  color: Color(0xFFB47E35),
+                                  shape: BoxShape.circle,
+                                ),
+                              ),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: Text.rich(
+                                  TextSpan(
+                                    style: TextStyle(
+                                      fontSize: 12.5,
+                                      height: 1.4,
+                                      color: isDark ? Colors.white70 : const Color(0xFF374151),
+                                    ),
+                                    children: [
+                                      TextSpan(
+                                        text: 'Drop Out-of-Stock Powers: ',
+                                        style: TextStyle(
+                                          fontWeight: FontWeight.w700,
+                                          color: isDark ? Colors.white : const Color(0xFF111827),
+                                        ),
+                                      ),
+                                      const TextSpan(
+                                        text: 'Lenses not currently in stock will be removed from this order (partial stock will be adjusted to available quantities).',
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+
+                          const SizedBox(height: 12),
+
+                          // Bullet 2
+                          Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Container(
+                                margin: const EdgeInsets.only(top: 6),
+                                width: 5,
+                                height: 5,
+                                decoration: const BoxDecoration(
+                                  color: Color(0xFFB47E35),
+                                  shape: BoxShape.circle,
+                                ),
+                              ),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: Text.rich(
+                                  TextSpan(
+                                    style: TextStyle(
+                                      fontSize: 12.5,
+                                      height: 1.4,
+                                      color: isDark ? Colors.white70 : const Color(0xFF374151),
+                                    ),
+                                    children: [
+                                      TextSpan(
+                                        text: 'Invoice Recalculation: ',
+                                        style: TextStyle(
+                                          fontWeight: FontWeight.w700,
+                                          color: isDark ? Colors.white : const Color(0xFF111827),
+                                        ),
+                                      ),
+                                      const TextSpan(
+                                        text: 'Subtotal, GST, and final billing will be automatically recalculated based on the available items.',
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+
+                          const SizedBox(height: 12),
+
+                          // Bullet 3
+                          Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Container(
+                                margin: const EdgeInsets.only(top: 6),
+                                width: 5,
+                                height: 5,
+                                decoration: const BoxDecoration(
+                                  color: Color(0xFFB47E35),
+                                  shape: BoxShape.circle,
+                                ),
+                              ),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: Text.rich(
+                                  TextSpan(
+                                    style: TextStyle(
+                                      fontSize: 12.5,
+                                      height: 1.4,
+                                      color: isDark ? Colors.white70 : const Color(0xFF374151),
+                                    ),
+                                    children: [
+                                      TextSpan(
+                                        text: 'Instant Ledger Credit: ',
+                                        style: TextStyle(
+                                          fontWeight: FontWeight.w700,
+                                          color: isDark ? Colors.white : const Color(0xFF111827),
+                                        ),
+                                      ),
+                                      const TextSpan(
+                                        text: 'The full amount corresponding to any dropped lenses will be immediately credited back to your account ledger balance.',
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+
+                          const SizedBox(height: 12),
+
+                          // Bullet 4
+                          Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Container(
+                                margin: const EdgeInsets.only(top: 6),
+                                width: 5,
+                                height: 5,
+                                decoration: const BoxDecoration(
+                                  color: Color(0xFF16A34A),
+                                  shape: BoxShape.circle,
+                                ),
+                              ),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: Text.rich(
+                                  TextSpan(
+                                    style: TextStyle(
+                                      fontSize: 12.5,
+                                      height: 1.4,
+                                      color: isDark ? Colors.white70 : const Color(0xFF374151),
+                                    ),
+                                    children: [
+                                      TextSpan(
+                                        text: 'Status Updated to Placed: ',
+                                        style: TextStyle(
+                                          fontWeight: FontWeight.w700,
+                                          color: isDark ? Colors.white : const Color(0xFF111827),
+                                        ),
+                                      ),
+                                      const TextSpan(text: 'Order status will change from '),
+                                      TextSpan(
+                                        text: 'AWAITING_STOCK',
+                                        style: TextStyle(
+                                          fontWeight: FontWeight.w700,
+                                          color: isDark ? Colors.white : const Color(0xFF111827),
+                                        ),
+                                      ),
+                                      const TextSpan(text: ' to '),
+                                      TextSpan(
+                                        text: 'PLACED',
+                                        style: TextStyle(
+                                          fontWeight: FontWeight.w700,
+                                          color: isDark ? Colors.white : const Color(0xFF111827),
+                                        ),
+                                      ),
+                                      const TextSpan(text: ' so warehouse fulfillment can begin immediately.'),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ],
                           ),
                         ],
                       ),
                     ),
-                  ),
-                  Pill(o.st, kind: o.k),
-                ],
-              ),
-              Padding(
-                padding: const EdgeInsets.only(top: 4),
-                child: Text('${o.t}${o.cr != null ? ' · ${o.cr}' : ''}', style: TextStyle(fontSize: 12, color: c.ink2)),
-              ),
-              if (o.cur && open)
-                Padding(
-                  padding: const EdgeInsets.only(top: 8),
-                  child: Text.rich(
-                    TextSpan(
+
+                    if (errorMessage != null) ...[
+                      const SizedBox(height: 12),
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                        decoration: BoxDecoration(
+                          color: isDark ? const Color(0xFF381E1E) : const Color(0xFFFDE8E8),
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(
+                            color: isDark ? const Color(0xFF7F1D1D) : const Color(0xFFF8B4B4),
+                          ),
+                        ),
+                        child: Text(
+                          errorMessage!,
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            color: isDark ? const Color(0xFFFCA5A5) : const Color(0xFF9B1C1C),
+                            height: 1.35,
+                          ),
+                        ),
+                      ),
+                    ],
+
+                    const SizedBox(height: 20),
+                    Divider(height: 1, color: isDark ? const Color(0xFF262D3D) : const Color(0xFFF1F5F9)),
+                    const SizedBox(height: 16),
+
+                    // Actions
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.end,
                       children: [
-                        const TextSpan(text: 'Can be changed or cancelled until '),
-                        TextSpan(
-                          text: hhmm(lo.until),
-                          style: const TextStyle(fontWeight: FontWeight.w600),
+                        GestureDetector(
+                          onTap: isSubmitting ? null : () => Navigator.of(ctx).pop(),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 9),
+                            decoration: BoxDecoration(
+                              color: isDark ? const Color(0xFF1E2430) : Colors.white,
+                              border: Border.all(
+                                color: isDark ? const Color(0xFF475569) : const Color(0xFFD1D5DB),
+                              ),
+                              borderRadius: BorderRadius.circular(999),
+                            ),
+                            child: Text(
+                              'Cancel',
+                              style: TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w500,
+                                color: isDark ? Colors.white70 : const Color(0xFF374151),
+                              ),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Flexible(
+                          child: GestureDetector(
+                            onTap: isSubmitting
+                                ? null
+                                : () async {
+                                    final orderId = (o.id != null && o.id!.isNotEmpty) ? o.id! : (o.orderNumber ?? '');
+                                    if (orderId.isEmpty) {
+                                      setModalState(() {
+                                        errorMessage = 'Invalid order ID';
+                                      });
+                                      return;
+                                    }
+
+                                    setModalState(() {
+                                      isSubmitting = true;
+                                      errorMessage = null;
+                                    });
+
+                                    try {
+                                      final authService = ref.read(authServiceProvider);
+                                      final res = await authService.orderStockDecisionData(
+                                        id: orderId,
+                                        action: 'continue_available',
+                                      );
+
+                                      if (res.error == true) {
+                                        setModalState(() {
+                                          isSubmitting = false;
+                                          errorMessage = res.message ?? 'Unable to process available stock';
+                                        });
+                                        return;
+                                      }
+
+                                      if (context.mounted) {
+                                        Navigator.of(ctx).pop();
+                                        ref.invalidate(orderListProvider);
+                                        ScaffoldMessenger.of(context).showSnackBar(
+                                          SnackBar(
+                                            content: Text(res.message ?? 'Order updated to Placed for available items'),
+                                            backgroundColor: const Color(0xFF16A34A),
+                                            behavior: SnackBarBehavior.floating,
+                                          ),
+                                        );
+                                      }
+                                    } catch (e) {
+                                      setModalState(() {
+                                        isSubmitting = false;
+                                        errorMessage = e.toString().replaceFirst('Exception: ', '');
+                                      });
+                                    }
+                                  },
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+                              decoration: BoxDecoration(
+                                color: const Color(0xFF966016),
+                                borderRadius: BorderRadius.circular(999),
+                              ),
+                              child: isSubmitting
+                                  ? const SizedBox(
+                                      width: 16,
+                                      height: 16,
+                                      child: CircularProgressIndicator(
+                                        color: Colors.white,
+                                        strokeWidth: 2,
+                                      ),
+                                    )
+                                  : const FittedBox(
+                                      fit: BoxFit.scaleDown,
+                                      child: Text(
+                                        'Confirm & Dispatch Available',
+                                        style: TextStyle(
+                                          fontSize: 12.5,
+                                          fontWeight: FontWeight.w600,
+                                          color: Colors.white,
+                                        ),
+                                        maxLines: 1,
+                                      ),
+                                    ),
+                            ),
+                          ),
                         ),
                       ],
                     ),
-                    style: TextStyle(fontSize: 12, color: c.ink),
-                  ),
+                  ],
                 ),
-              if ((o.cur && open) || o.cr != null || o.i != null)
-                Padding(
-                  padding: const EdgeInsets.only(top: 10),
-                  child: Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
-                    children: [
-                      if (o.cur && open) ...[SBtn('Change', onTap: s.changeOrder), SBtn('Cancel', onTap: s.cancelOrder)],
-                      if (o.cr != null) ...[
-                        SBtn('Tracking photo', onTap: () => s.info('Courier receipt photo with the tracking number opens here')),
-                        SBtn('Invoice PDF', onTap: () => s.info('Invoice PDF opens here, ready to share')),
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  void _showCancelOrderDialog(BuildContext context, WidgetRef ref, ListElement o) {
+    final c = context.c;
+    final isDark = c.dark;
+    final orderNum = (o.orderNumber != null && o.orderNumber!.isNotEmpty)
+        ? (o.orderNumber!.startsWith('#') ? o.orderNumber! : '#${o.orderNumber}')
+        : (o.id != null && o.id!.length >= 8 ? '#${o.id!.substring(o.id!.length - 8)}' : '#Order');
+
+    bool isSubmitting = false;
+    String? errorMessage;
+
+    showDialog(
+      context: context,
+      barrierDismissible: true,
+      builder: (ctx) => StatefulBuilder(
+        builder: (context, setModalState) {
+          return Dialog(
+            backgroundColor: Colors.transparent,
+            insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(20),
+              child: Container(
+                color: isDark ? const Color(0xFF161922) : Colors.white,
+                padding: const EdgeInsets.fromLTRB(20, 20, 20, 18),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    // Header: Title + Subtitle + Close button
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              const Text(
+                                'Cancel Order?',
+                                style: TextStyle(
+                                  fontSize: 18,
+                                  fontWeight: FontWeight.w700,
+                                  color: Color(0xFFE53935),
+                                ),
+                              ),
+                              const SizedBox(height: 4),
+                              Text(
+                                'Order $orderNum',
+                                style: TextStyle(
+                                  fontSize: 13,
+                                  color: isDark ? Colors.white60 : const Color(0xFF6B7280),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        InkWell(
+                          onTap: isSubmitting ? null : () => Navigator.of(ctx).pop(),
+                          borderRadius: BorderRadius.circular(999),
+                          child: Container(
+                            width: 32,
+                            height: 32,
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              border: Border.all(
+                                color: isDark ? const Color(0xFF334155) : const Color(0xFFE5E7EB),
+                              ),
+                            ),
+                            child: Icon(
+                              Icons.close,
+                              size: 16,
+                              color: isDark ? Colors.white70 : const Color(0xFF6B7280),
+                            ),
+                          ),
+                        ),
                       ],
-                      if (o.i != null) SBtn('Order again', onTap: () => s.reorder(o.i!)),
+                    ),
+
+                    const SizedBox(height: 16),
+                    Divider(height: 1, color: isDark ? const Color(0xFF262D3D) : const Color(0xFFF1F5F9)),
+                    const SizedBox(height: 16),
+
+                    // Description
+                    Text(
+                      'Are you sure you want to cancel this order? This action cannot be undone.',
+                      style: TextStyle(
+                        fontSize: 13.5,
+                        color: isDark ? Colors.white70 : const Color(0xFF374151),
+                        height: 1.4,
+                      ),
+                    ),
+
+                    const SizedBox(height: 16),
+
+                    // Bullets box
+                    Container(
+                      padding: const EdgeInsets.all(14),
+                      decoration: BoxDecoration(
+                        color: isDark ? const Color(0xFF1E2430) : const Color(0xFFFAF8F5),
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(
+                          color: isDark ? const Color(0xFF334155) : const Color(0xFFF0ECE4),
+                        ),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          // Bullet 1
+                          Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Container(
+                                margin: const EdgeInsets.only(top: 6),
+                                width: 5,
+                                height: 5,
+                                decoration: const BoxDecoration(
+                                  color: Color(0xFFE53935),
+                                  shape: BoxShape.circle,
+                                ),
+                              ),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: Text.rich(
+                                  TextSpan(
+                                    style: TextStyle(
+                                      fontSize: 12.5,
+                                      height: 1.4,
+                                      color: isDark ? Colors.white70 : const Color(0xFF374151),
+                                    ),
+                                    children: [
+                                      TextSpan(
+                                        text: 'Order Status: ',
+                                        style: TextStyle(
+                                          fontWeight: FontWeight.w700,
+                                          color: isDark ? Colors.white : const Color(0xFF111827),
+                                        ),
+                                      ),
+                                      const TextSpan(text: 'The order will be immediately marked as '),
+                                      TextSpan(
+                                        text: 'Cancelled.',
+                                        style: TextStyle(
+                                          fontWeight: FontWeight.w700,
+                                          color: isDark ? Colors.white : const Color(0xFF111827),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+
+                          const SizedBox(height: 12),
+
+                          // Bullet 2
+                          Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Container(
+                                margin: const EdgeInsets.only(top: 6),
+                                width: 5,
+                                height: 5,
+                                decoration: const BoxDecoration(
+                                  color: Color(0xFF16A34A),
+                                  shape: BoxShape.circle,
+                                ),
+                              ),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: Text.rich(
+                                  TextSpan(
+                                    style: TextStyle(
+                                      fontSize: 12.5,
+                                      height: 1.4,
+                                      color: isDark ? Colors.white70 : const Color(0xFF374151),
+                                    ),
+                                    children: [
+                                      TextSpan(
+                                        text: 'Instant Credit Release: ',
+                                        style: TextStyle(
+                                          fontWeight: FontWeight.w700,
+                                          color: isDark ? Colors.white : const Color(0xFF111827),
+                                        ),
+                                      ),
+                                      const TextSpan(
+                                        text: 'Any credit blocked for this order will be released and returned to your ledger balance immediately.',
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+
+                          const SizedBox(height: 12),
+
+                          // Bullet 3
+                          Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Container(
+                                margin: const EdgeInsets.only(top: 6),
+                                width: 5,
+                                height: 5,
+                                decoration: const BoxDecoration(
+                                  color: Color(0xFF16A34A),
+                                  shape: BoxShape.circle,
+                                ),
+                              ),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: Text.rich(
+                                  TextSpan(
+                                    style: TextStyle(
+                                      fontSize: 12.5,
+                                      height: 1.4,
+                                      color: isDark ? Colors.white70 : const Color(0xFF374151),
+                                    ),
+                                    children: [
+                                      TextSpan(
+                                        text: 'Stock Restoration: ',
+                                        style: TextStyle(
+                                          fontWeight: FontWeight.w700,
+                                          color: isDark ? Colors.white : const Color(0xFF111827),
+                                        ),
+                                      ),
+                                      const TextSpan(
+                                        text: 'Any allocated items will be restored back to warehouse stock.',
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+
+                    if (errorMessage != null) ...[
+                      const SizedBox(height: 12),
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                        decoration: BoxDecoration(
+                          color: isDark ? const Color(0xFF381E1E) : const Color(0xFFFEE2E2),
+                          borderRadius: BorderRadius.circular(8),
+                          border: Border.all(
+                            color: isDark ? const Color(0xFF7F1D1D) : const Color(0xFFFCA5A5),
+                          ),
+                        ),
+                        child: Text(
+                          errorMessage!,
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: isDark ? const Color(0xFFFCA5A5) : const Color(0xFFB91C1C),
+                          ),
+                        ),
+                      ),
                     ],
-                  ),
+
+                    const SizedBox(height: 20),
+                    Divider(height: 1, color: isDark ? const Color(0xFF262D3D) : const Color(0xFFF1F5F9)),
+                    const SizedBox(height: 16),
+
+                    // Actions
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.end,
+                      children: [
+                        GestureDetector(
+                          onTap: isSubmitting ? null : () => Navigator.of(ctx).pop(),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 9),
+                            decoration: BoxDecoration(
+                              color: isDark ? const Color(0xFF1E2430) : Colors.white,
+                              border: Border.all(
+                                color: isDark ? const Color(0xFF475569) : const Color(0xFFD1D5DB),
+                              ),
+                              borderRadius: BorderRadius.circular(999),
+                            ),
+                            child: Text(
+                              'Keep order',
+                              style: TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w500,
+                                color: isDark ? Colors.white70 : const Color(0xFF374151),
+                              ),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        GestureDetector(
+                          onTap: isSubmitting
+                              ? null
+                              : () async {
+                                  final orderId = (o.id != null && o.id!.isNotEmpty) ? o.id! : (o.orderNumber ?? '');
+                                  if (orderId.isEmpty) {
+                                    setModalState(() {
+                                      errorMessage = 'Invalid order ID';
+                                    });
+                                    return;
+                                  }
+
+                                  setModalState(() {
+                                    isSubmitting = true;
+                                    errorMessage = null;
+                                  });
+
+                                  try {
+                                    final authService = ref.read(authServiceProvider);
+                                    final res = await authService.orderCancelledData(id: orderId);
+
+                                    if (context.mounted) {
+                                      Navigator.of(ctx).pop();
+                                      ref.invalidate(orderListProvider);
+                                      ScaffoldMessenger.of(context).showSnackBar(
+                                        SnackBar(
+                                          content: Text(res.message ?? 'Order cancelled successfully'),
+                                          backgroundColor: const Color(0xFF16A34A),
+                                          behavior: SnackBarBehavior.floating,
+                                        ),
+                                      );
+                                    }
+                                  } catch (e) {
+                                    setModalState(() {
+                                      isSubmitting = false;
+                                      errorMessage = e.toString().replaceFirst('Exception: ', '');
+                                    });
+                                  }
+                                },
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 9),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFFE53935),
+                              borderRadius: BorderRadius.circular(999),
+                            ),
+                            child: isSubmitting
+                                ? const SizedBox(
+                                    width: 16,
+                                    height: 16,
+                                    child: CircularProgressIndicator(
+                                      color: Colors.white,
+                                      strokeWidth: 2,
+                                    ),
+                                  )
+                                : const Text(
+                                    'Yes, Cancel Order',
+                                    style: TextStyle(
+                                      fontSize: 13,
+                                      fontWeight: FontWeight.w600,
+                                      color: Colors.white,
+                                    ),
+                                  ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
                 ),
-            ],
-          ),
-        ),
-    ]),
-  ]);
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  String _formatDate(ListElement o) {
+    const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    if (o.createdAt != null) {
+      final ms = o.createdAt! > 1000000000000 ? o.createdAt! : o.createdAt! * 1000;
+      final dt = DateTime.fromMillisecondsSinceEpoch(ms);
+      return '${dt.day} ${months[dt.month - 1]} ${dt.year}';
+    }
+    if (o.date != null) {
+      if (o.date! > 1000000000000) {
+        final dt = DateTime.fromMillisecondsSinceEpoch(o.date!);
+        return '${dt.day} ${months[dt.month - 1]} ${dt.year}';
+      } else if (o.month != null && o.month! >= 1 && o.month! <= 12) {
+        final y = o.year != null ? ' ${o.year}' : '';
+        return '${o.date} ${months[o.month! - 1]}$y';
+      }
+    }
+    return '';
+  }
+
+  String _statusKind(String? status) {
+    switch (status?.toUpperCase()) {
+      case 'DELIVERED':
+      case 'COMPLETED':
+      case 'DISPATCHED':
+      case 'HANDED TO COURIER':
+        return 'good';
+      case 'PENDING':
+      case 'PROCESSING':
+      case 'PICKING':
+      case 'IN_TRANSIT':
+      case 'CONFIRMED':
+        return 'warn';
+      case 'CANCELLED':
+      case 'REJECTED':
+      case 'FAILED':
+        return 'bad';
+      case 'AWAITING_STOCK':
+        return 'warn';
+      default:
+        return 'n';
+    }
+  }
+
+  String _statusText(String? status) {
+    if (status == null || status.isEmpty) return 'Pending';
+    return titlecase(status.replaceAll('_', ' '));
+  }
 }

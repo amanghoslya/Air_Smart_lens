@@ -13,6 +13,8 @@ import '../widgets.dart';
 import 'browse_screens.dart' show BrandHero;
 import 'parcel_screens.dart' show typeName;
 import 'start_screens.dart' show PlayBadge;
+export 'invoices_screen.dart';
+export 'transactions_screen.dart';
 
 Widget _miThumb(BuildContext context, String k) => ThumbBox(child: SvgIcon(Ic.mi[k]!, size: 24, color: context.c.ink2));
 
@@ -73,56 +75,56 @@ ScreenView preorderScreen(BuildContext context, AppState s) {
 // ---------------------------------------------------------------- posters, videos, certificates
 
 ScreenView postersScreen(BuildContext context, AppState s) => ScreenView([
-  const Hd('Posters', right: BagBtn()),
-  const Muted('Print-ready for your shop window, or share straight to WhatsApp.', margin: EdgeInsets.only(bottom: 12)),
-  LayoutBuilder(
-    builder: (context, cons) {
-      final w = (cons.maxWidth - 10) / 2;
-      return Wrap(
-        spacing: 10,
-        runSpacing: 10,
-        children: [
-          for (final p in posters)
-            SizedBox(
-              width: w,
-              child: Column(
-                children: [
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(12),
-                    child: SizedBox(
-                      width: w,
-                      height: 240,
-                      child: ColoredBox(
-                        color: context.c.sunk,
-                        child: BrandImg(
-                          p.$2,
-                          fit: BoxFit.cover,
-                          alignment: Alignment.topCenter,
-                          semantic: '${bname(p.$1)} poster',
+      const Hd('Posters', right: BagBtn()),
+      const Muted('Print-ready for your shop window, or share straight to WhatsApp.', margin: EdgeInsets.only(bottom: 12)),
+      LayoutBuilder(
+        builder: (context, cons) {
+          final w = (cons.maxWidth - 10) / 2;
+          return Wrap(
+            spacing: 10,
+            runSpacing: 10,
+            children: [
+              for (final p in posters)
+                SizedBox(
+                  width: w,
+                  child: Column(
+                    children: [
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(12),
+                        child: SizedBox(
+                          width: w,
+                          height: 240,
+                          child: ColoredBox(
+                            color: context.c.sunk,
+                            child: BrandImg(
+                              p.$2,
+                              fit: BoxFit.cover,
+                              alignment: Alignment.topCenter,
+                              semantic: '${bname(p.$1)} poster',
+                            ),
+                          ),
                         ),
                       ),
-                    ),
-                  ),
-                  const SizedBox(height: 6),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: SBtn('Save', padding: const EdgeInsets.symmetric(vertical: 7, horizontal: 4), onTap: () => s.info('PDF downloads here')),
-                      ),
-                      const SizedBox(width: 6),
-                      Expanded(
-                        child: SBtn('Share', padding: const EdgeInsets.symmetric(vertical: 7, horizontal: 4), onTap: () => s.info('Opens WhatsApp share')),
+                      const SizedBox(height: 6),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: SBtn('Save', padding: const EdgeInsets.symmetric(vertical: 7, horizontal: 4), onTap: () => s.info('PDF downloads here')),
+                          ),
+                          const SizedBox(width: 6),
+                          Expanded(
+                            child: SBtn('Share', padding: const EdgeInsets.symmetric(vertical: 7, horizontal: 4), onTap: () => s.info('Opens WhatsApp share')),
+                          ),
+                        ],
                       ),
                     ],
                   ),
-                ],
-              ),
-            ),
-        ],
-      );
-    },
-  ),
-]);
+                ),
+            ],
+          );
+        },
+      ),
+    ]);
 
 ScreenView videosScreen(BuildContext context, AppState s) {
   final c = context.c;
@@ -178,18 +180,18 @@ ScreenView videosScreen(BuildContext context, AppState s) {
 }
 
 ScreenView certsScreen(BuildContext context, AppState s) => ScreenView([
-  const Hd('Certificates', right: BagBtn()),
-  const Muted('Show these to your customers. Vishal uploads the real documents; these titles are examples.', margin: EdgeInsets.only(bottom: 12)),
-  Gap([
-    for (final cert in s.content.certificates)
-      RowCard(
-        thumb: _miThumb(context, 'award'),
-        title: cert.title,
-        sub: cert.sub,
-        trailing: SBtn('PDF', onTap: () => s.info('PDF downloads here')),
-      ),
-  ]),
-]);
+      const Hd('Certificates', right: BagBtn()),
+      const Muted('Show these to your customers. Vishal uploads the real documents; these titles are examples.', margin: EdgeInsets.only(bottom: 12)),
+      Gap([
+        for (final cert in s.content.certificates)
+          RowCard(
+            thumb: _miThumb(context, 'award'),
+            title: cert.title,
+            sub: cert.sub,
+            trailing: SBtn('PDF', onTap: () => s.info('PDF downloads here')),
+          ),
+      ]),
+    ]);
 
 // ---------------------------------------------------------------- price list
 
@@ -336,52 +338,9 @@ ScreenView ledgerScreen(BuildContext context, AppState s) {
   ]);
 }
 
-ScreenView transactionsScreen(BuildContext context, AppState s) {
-  final c = context.c;
-  final t = s.content.ledger.where((r) => r.credit != 0).toList().reversed;
-  return ScreenView([
-    const Hd('Transactions'),
-    const Muted('Payments and credit notes received from your shop.', margin: EdgeInsets.only(bottom: 10)),
-    Gap([
-      for (final r in t)
-        RowCard(
-          thumb: _miThumb(context, 'swap'),
-          title: r.text,
-          sub: '${r.date} 2026',
-          trailing: Text(
-            money(r.credit),
-            style: TextStyle(fontWeight: FontWeight.w600, color: c.good, fontFeatures: kTabular),
-          ),
-        ),
-    ]),
-  ]);
-}
 
-ScreenView invoicesScreen(BuildContext context, AppState s) {
-  final c = context.c;
-  final inv = s.content.ledger.where((r) => r.isInvoice).toList().reversed;
-  return ScreenView([
-    const Hd('Invoices'),
-    const Muted('Every bill as a PDF. Freight is on the bill.', margin: EdgeInsets.only(bottom: 10)),
-    Gap([
-      for (final r in inv)
-        RowCard(
-          thumb: _miThumb(context, 'file'),
-          title: r.text.split(' · ').first.replaceFirst('Invoice ', ''),
-          sub: '${r.date} 2026 · ${r.text.split(' · ')[1]}',
-          extra: [PriceLineText(price: money(r.debit), suffix: '')],
-          trailing: Column(
-            children: [
-              SBtn('PDF', onTap: () => s.info('PDF downloads here')),
-              const SizedBox(height: 6),
-              SBtn('Share', onTap: () => s.info('Opens WhatsApp share')),
-            ],
-          ),
-        ),
-    ]),
-    if (c.dark) const SizedBox.shrink(),
-  ]);
-}
+
+
 
 ScreenView salesReportScreen(BuildContext context, AppState s) {
   final c = context.c;
@@ -510,48 +469,48 @@ ScreenView analysisScreen(BuildContext context, AppState s) {
   final c = context.c;
   final m = s.content.months;
   List<Widget> bars(List<dynamic> a) => [
-    for (final x in a)
-      Padding(
-        padding: const EdgeInsets.symmetric(vertical: 7),
-        child: Row(
-          children: [
-            SizedBox(
-              width: 92,
-              child: Text(x.label as String, style: TextStyle(fontSize: 12.5, color: c.ink)),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(4),
-                child: SizedBox(
-                  height: 8,
-                  child: Stack(
-                    children: [
-                      Positioned.fill(child: ColoredBox(color: c.sunk)),
-                      FractionallySizedBox(
-                        widthFactor: (x.percent as int) / 100,
-                        child: Container(
-                          decoration: BoxDecoration(color: c.navy, borderRadius: BorderRadius.circular(4)),
-                        ),
+        for (final x in a)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 7),
+            child: Row(
+              children: [
+                SizedBox(
+                  width: 92,
+                  child: Text(x.label as String, style: TextStyle(fontSize: 12.5, color: c.ink)),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(4),
+                    child: SizedBox(
+                      height: 8,
+                      child: Stack(
+                        children: [
+                          Positioned.fill(child: ColoredBox(color: c.sunk)),
+                          FractionallySizedBox(
+                            widthFactor: (x.percent as int) / 100,
+                            child: Container(
+                              decoration: BoxDecoration(color: c.navy, borderRadius: BorderRadius.circular(4)),
+                            ),
+                          ),
+                        ],
                       ),
-                    ],
+                    ),
                   ),
                 ),
-              ),
+                const SizedBox(width: 10),
+                SizedBox(
+                  width: 40,
+                  child: Text(
+                    '${x.percent}%',
+                    textAlign: TextAlign.right,
+                    style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: c.ink, fontFeatures: kTabular),
+                  ),
+                ),
+              ],
             ),
-            const SizedBox(width: 10),
-            SizedBox(
-              width: 40,
-              child: Text(
-                '${x.percent}%',
-                textAlign: TextAlign.right,
-                style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: c.ink, fontFeatures: kTabular),
-              ),
-            ),
-          ],
-        ),
-      ),
-  ];
+          ),
+      ];
   return ScreenView([
     const Hd('Sales analysis'),
     const Muted('Share of your purchases by value, April to October.', margin: EdgeInsets.only(bottom: 12)),
@@ -622,32 +581,32 @@ ScreenView staffLoginsScreen(BuildContext context, AppState s) {
 }
 
 ScreenView webLoginScreen(BuildContext context, AppState s) => ScreenView([
-  const Hd('Web login'),
-  const Muted(
-    'Order from a computer with the same account. Your cart, orders and invoices are the same on both.',
-    small: false,
-    margin: EdgeInsets.only(bottom: 14),
-  ),
-  CardBox(
-    padding: const EdgeInsets.all(16),
-    child: Tots([TotRow('Website', s.content.webAddress), const TotRow('Login', 'Your mobile number'), const TotRow('Code', 'One-time code by SMS')]),
-  ),
-  const Muted('The web address is a placeholder until the domain is fixed.', margin: EdgeInsets.only(top: 12)),
-  Padding(
-    padding: const EdgeInsets.only(top: 12),
-    child: Row(
-      children: [
-        Btn(
-          'Copy web address',
-          onTap: () {
-            Clipboard.setData(ClipboardData(text: s.content.webAddress));
-            s.info('Web address copied');
-          },
+      const Hd('Web login'),
+      const Muted(
+        'Order from a computer with the same account. Your cart, orders and invoices are the same on both.',
+        small: false,
+        margin: EdgeInsets.only(bottom: 14),
+      ),
+      CardBox(
+        padding: const EdgeInsets.all(16),
+        child: Tots([TotRow('Website', s.content.webAddress), const TotRow('Login', 'Your mobile number'), const TotRow('Code', 'One-time code by SMS')]),
+      ),
+      const Muted('The web address is a placeholder until the domain is fixed.', margin: EdgeInsets.only(top: 12)),
+      Padding(
+        padding: const EdgeInsets.only(top: 12),
+        child: Row(
+          children: [
+            Btn(
+              'Copy web address',
+              onTap: () {
+                Clipboard.setData(ClipboardData(text: s.content.webAddress));
+                s.info('Web address copied');
+              },
+            ),
+          ],
         ),
-      ],
-    ),
-  ),
-]);
+      ),
+    ]);
 
 ScreenView languageScreen(BuildContext context, AppState s) {
   final c = context.c;
@@ -684,19 +643,19 @@ ScreenView languageScreen(BuildContext context, AppState s) {
 // ---------------------------------------------------------------- help
 
 ScreenView contactScreen(BuildContext context, AppState s) => ScreenView([
-  const Hd('Contact us'),
-  const Display("We're here to help", margin: EdgeInsets.only(top: 4, bottom: 14)),
-  Gap([
-    for (final r in const [
-      ('phone', 'Call the order desk', 'Mon to Sat, 10 am to 7 pm', 'Calls the order desk'),
-      ('swap', 'WhatsApp group', 'For quick questions and photos', 'Opens WhatsApp share'),
-      ('help', 'Raise a support ticket', 'For app problems; we reply the same day', 'Opens a support ticket'),
-      ('team', 'Remote help', 'Our team connects only after your staff approve it', 'Remote help starts only after your staff approve it'),
-    ])
-      RowCard(thumb: _miThumb(context, r.$1), title: r.$2, sub: r.$3, chevron: true, onTap: () => s.info(r.$4)),
-  ]),
-  const Muted('Phone numbers and address come from Vishal Optical before launch.', margin: EdgeInsets.only(top: 12)),
-]);
+      const Hd('Contact us'),
+      const Display("We're here to help", margin: EdgeInsets.only(top: 4, bottom: 14)),
+      Gap([
+        for (final r in const [
+          ('phone', 'Call the order desk', 'Mon to Sat, 10 am to 7 pm', 'Calls the order desk'),
+          ('swap', 'WhatsApp group', 'For quick questions and photos', 'Opens WhatsApp share'),
+          ('help', 'Raise a support ticket', 'For app problems; we reply the same day', 'Opens a support ticket'),
+          ('team', 'Remote help', 'Our team connects only after your staff approve it', 'Remote help starts only after your staff approve it'),
+        ])
+          RowCard(thumb: _miThumb(context, r.$1), title: r.$2, sub: r.$3, chevron: true, onTap: () => s.info(r.$4)),
+      ]),
+      const Muted('Phone numbers and address come from Vishal Optical before launch.', margin: EdgeInsets.only(top: 12)),
+    ]);
 
 class _Details extends StatefulWidget {
   final String q, a;
@@ -752,20 +711,20 @@ ScreenView faqScreen(BuildContext context, AppState s) =>
     ScreenView([const Hd('FAQ'), for (var i = 0; i < s.content.faqs.length; i++) _Details(s.content.faqs[i].q, s.content.faqs[i].a, open: i == 0)]);
 
 ScreenView aboutScreen(BuildContext context, AppState s) => ScreenView([
-  Bleed(
-    child: BrandHero(image: 'vishal2_face', title: 'Vishal Optical Co.', sub: 'Prescription lenses, wholesale', onBack: s.back),
-  ),
-  Padding(
-    padding: const EdgeInsets.only(top: 16),
-    child: Text(
-      'Vishal Optical supplies prescription lenses to optical shops: single vision, KT and progressive, across ${s.brands.length} brands and ${s.catalog.length} products.',
-    ),
-  ),
-  const Muted('Vishal Optical supplies the final text and photos.', margin: EdgeInsets.only(top: 12)),
-]);
+      Bleed(
+        child: BrandHero(image: 'vishal2_face', title: 'Vishal Optical Co.', sub: 'Prescription lenses, wholesale', onBack: s.back),
+      ),
+      Padding(
+        padding: const EdgeInsets.only(top: 16),
+        child: Text(
+          'Vishal Optical supplies prescription lenses to optical shops: single vision, KT and progressive, across ${s.brands.length} brands and ${s.catalog.length} products.',
+        ),
+      ),
+      const Muted('Vishal Optical supplies the final text and photos.', margin: EdgeInsets.only(top: 12)),
+    ]);
 
 ScreenView termsScreen(BuildContext context, AppState s) => ScreenView([
-  const Hd('Terms and conditions'),
-  for (final t in s.content.terms) _Details(t.$1, t.$2, open: true),
-  const Muted('Draft wording for the model; Vishal Optical approves the final terms.'),
-]);
+      const Hd('Terms and conditions'),
+      for (final t in s.content.terms) _Details(t.$1, t.$2, open: true),
+      const Muted('Draft wording for the model; Vishal Optical approves the final terms.'),
+    ]);

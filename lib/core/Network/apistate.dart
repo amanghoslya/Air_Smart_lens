@@ -1,8 +1,20 @@
+import 'package:air_smart_lens/core/Data/BodyModel/ProfileUpdateBodyModel.dart';
 import 'package:air_smart_lens/core/Data/BodyModel/SearchPowerBodyModel.dart';
+import 'package:air_smart_lens/core/Data/BodyModel/StockDecisionBodyModel.dart';
 import 'package:air_smart_lens/core/Data/BodyModel/catalogBodyModel.dart';
+import 'package:air_smart_lens/core/Data/responseModel/InvoicesFetchedDetailsResModel.dart';
+import 'package:air_smart_lens/core/Data/responseModel/InvoicesFetchedListResModel.dart';
+import 'package:air_smart_lens/core/Data/responseModel/OrderCancelledResModel.dart';
+import 'package:air_smart_lens/core/Data/responseModel/OrderDetailsResModel.dart';
+import 'package:air_smart_lens/core/Data/responseModel/OrderListResModel.dart';
+import 'package:air_smart_lens/core/Data/responseModel/ProfileUpdateResModel.dart';
+import 'package:air_smart_lens/core/Data/responseModel/TransactionsResModel.dart';
 import 'package:air_smart_lens/core/Data/responseModel/SearchPowerResModel.dart';
+import 'package:air_smart_lens/core/Data/responseModel/StockDecisionResModel.dart';
 import 'package:air_smart_lens/core/Data/responseModel/catalogResModel.dart';
-import 'package:air_smart_lens/core/Data/responseModel/productDetailsResModel.dart';
+import 'package:air_smart_lens/core/Data/responseModel/productDetailsResModel.dart' hide Data;
+import 'package:air_smart_lens/core/Data/responseModel/rangesResModel.dart';
+import 'package:air_smart_lens/core/Data/responseModel/rangeProductsResModel.dart';
 import 'package:dio/dio.dart';
 import 'package:retrofit/retrofit.dart';
 import 'package:air_smart_lens/core/Data/BodyModel/sendOtpBodyModel.dart';
@@ -39,4 +51,43 @@ abstract class ApiState {
 
   @POST("/customer/search/power")
   Future<SearchPowerResModel> searchPower(@Body() SearchPowerBodyModel body);
+
+  @GET("/customer/orders?page=1&limit=20&status=ALL")
+  Future<OrderListResModel> orderList();
+
+  @GET("/customer/order/{id}")
+  Future<OrderDetailsResModel> orderDetails(@Path("id") String id);
+
+  @POST("/customer/profile/update")
+  Future<ProfileUpdateResModel> profileUpdate(@Body() ProfileUpdateBodyModel bod);
+
+  @GET('/customer/ranges')
+  Future<RangesResModel> getRanges(@Query('type') String? type);
+
+  @GET('/customer/ranges/products')
+  Future<RangeProductsResModel> getRangeProducts(
+    @Query('code') String code,
+    @Query('type') String? type,
+  );
+
+  @POST("/customer/order/{id}/cancel")
+  Future<OrderCancelledResModel> orderCancelled(
+    @Path("id") String id,
+  );
+
+  @POST("/customer/order/{id}/stock-decision")
+  Future<StockDecisionResModel> orderStockDecision(
+    @Path("id") String id,
+    @Body() StockDecisionBodyModel body,
+  );
+
+  @GET("/customer/invoices?page=1&limit=20&status=all&order_type=all&from=&to=&search=&sort=newest")
+  Future<InvoicesFetchedListResModel> invoiceList();
+
+  @GET("/customer/invoices/{id}")
+  Future<InvoicesFetchedDetailsResModel> invoiceFetchedDetails(@Path("id") String id);
+
+  @GET("/customer/transactions?page=1&limit=20&kind=all&from=&to=")
+  Future<TransactionsResModel> transactionsList();
+  
 }

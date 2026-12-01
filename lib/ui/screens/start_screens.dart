@@ -270,7 +270,7 @@ class ApiHeroCarousel extends ConsumerWidget {
   final AppState s;
   const ApiHeroCarousel({super.key, required this.s});
 
-  static List<HeroItem> _local() => [
+  static List<HeroItem> _local() => [  
         for (final h in heroCards) HeroItem(key: h.$1, title: bname(h.$1), tagline: brandLine[h.$1] ?? '', asset: h.$2),
       ];
 

@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'package:dio/dio.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 import 'package:pretty_dio_logger/pretty_dio_logger.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 Dio createDio() {
   Dio dio = Dio();
@@ -20,22 +21,33 @@ Dio createDio() {
   // Custom Interceptor
   dio.interceptors.add(
     InterceptorsWrapper(
-      onRequest: (options, handler) {
+      onRequest: (options, handler) async {
         try {
+          String? token;
           if (Hive.isBoxOpen('userdata')) {
-            final token = Hive.box('userdata').get('token');
-            if (token != null && token.toString().trim().isNotEmpty) {
-              options.headers['Authorization'] = 'Bearer $token';
-            }
+            token = Hive.box('userdata').get('token')?.toString();
+          }
+          if (token == null || token.trim().isEmpty) {
+            try {
+              final box = await Hive.openBox('userdata');
+              token = box.get('token')?.toString();
+            } catch (_) {}
+          }
+          if (token == null || token.trim().isEmpty) {
+            try {
+              final prefs = await SharedPreferences.getInstance();
+              token = prefs.getString('asl.token');
+            } catch (_) {}
+          }
+          if (token != null && token.toString().trim().isNotEmpty) {
+            options.headers['Authorization'] = 'Bearer ${token.toString().trim()}';
           }
         } catch (_) {}
         return handler.next(options);
       },
-
       onResponse: (response, handler) {
         return handler.next(response);
       },
-
       onError: (DioException error, handler) {
         // Extract API error message using getDioErrorMessage
         final message = getDioErrorMessage(error);
@@ -84,6 +96,6 @@ String getDioErrorMessage(DioException error) {
       if (error.message != null && error.message!.isNotEmpty) {
         return error.message!;
       }
-      return 'Something went wrong. Please try again.'; 
+      return 'Something went wrong. Please try again.';
   }
 }

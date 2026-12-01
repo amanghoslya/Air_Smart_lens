@@ -16,15 +16,15 @@ import '../../ui/theme.dart';
 import '../../ui/widgets.dart';
 
 ScreenView loginScreen(BuildContext context, AppState s) => ScreenView([
-  const Hd(''),
-  Display('Welcome back', margin: const EdgeInsets.only(top: 20, bottom: 8)),
-  const Muted(
-    'Sign in with the mobile number registered with Vishal Optical.',
-    small: false,
-    margin: EdgeInsets.only(bottom: 22),
-  ),
-  LoginForm(s: s),
-], foot: LoginFooterButton(s: s));
+      const Hd(''),
+      Display('Welcome back', margin: const EdgeInsets.only(top: 20, bottom: 8)),
+      const Muted(
+        'Sign in with the mobile number registered with Vishal Optical.',
+        small: false,
+        margin: EdgeInsets.only(bottom: 22),
+      ),
+      LoginForm(s: s),
+    ], foot: LoginFooterButton(s: s));
 
 Future<void> _handleVerifyOtp(
   BuildContext context,
@@ -65,9 +65,11 @@ Future<void> _handleVerifyOtp(
       if (token != null && token.toString().trim().isNotEmpty) {
         if (Hive.isBoxOpen('userdata')) {
           await Hive.box('userdata').put('token', token);
+          await Hive.box('userdata').flush();
         } else {
           final box = await Hive.openBox('userdata');
           await box.put('token', token);
+          await box.flush();
         }
         s.store.setString('asl.token', token.toString());
         log('Token saved successfully in Hive: $token');
@@ -141,8 +143,7 @@ class LoginScreen extends ConsumerStatefulWidget {
   final AppState? s;
   const LoginScreen({super.key, this.s});
 
-  static ScreenView view(BuildContext context, AppState s) =>
-      loginScreen(context, s);
+  static ScreenView view(BuildContext context, AppState s) => loginScreen(context, s);
 
   @override
   ConsumerState<LoginScreen> createState() => _LoginScreenState();
@@ -292,8 +293,7 @@ class _LoginFormState extends ConsumerState<LoginForm> {
           const SizedBox(height: 8),
           LayoutBuilder(
             builder: (context, constraints) {
-              final boxWidth =
-                  ((constraints.maxWidth - 40) / 6).floorToDouble();
+              final boxWidth = ((constraints.maxWidth - 40) / 6).floorToDouble();
               final defaultPinTheme = PinTheme(
                 width: boxWidth,
                 height: 52,
@@ -342,4 +342,3 @@ class _LoginFormState extends ConsumerState<LoginForm> {
     );
   }
 }
-
