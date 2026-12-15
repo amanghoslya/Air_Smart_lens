@@ -3,6 +3,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:air_smart_lens/Screens/Home_Screen/Provider/NotificationUnreadCountProvider.dart';
 import 'package:air_smart_lens/Screens/Home_Screen/Provider/brandsProvider.dart';
 import 'package:air_smart_lens/Screens/Home_Screen/Provider/catalogProvider.dart';
 import 'package:air_smart_lens/core/Data/responseModel/brandsResModel.dart';
@@ -70,16 +71,33 @@ ScreenView homeScreen(BuildContext context, AppState s) {
           ),
           const SizedBox(width: 4),
           Expanded(
-            child: Text(
-              'Air Smart Lens',
-              maxLines: 1,
-              overflow: TextOverflow.fade,
-              softWrap: false,
-              style: TextStyle(fontFamily: kSerif, fontWeight: FontWeight.w600, fontSize: 25, color: c.ink),
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerLeft,
+              child: Text(
+                'Air Smart Lens',
+                maxLines: 1,
+                softWrap: false,
+                style: TextStyle(fontFamily: kSerif, fontWeight: FontWeight.w600, fontSize: 25, color: c.ink),
+              ),
             ),
           ),
           // 3 Nov: search beside favorites and the cart
           SearchBtn(onTap: s.toSearch),
+          Consumer(
+            builder: (context, ref, _) {
+              final count = ref.watch(notificationUnreadCountProvider).whenOrNull(
+                    data: (res) => res.data?.unreadCount ?? 0,
+                  ) ??
+                  0;
+              return IconBtn(
+                Ic.bell,
+                label: 'Notifications',
+                count: count,
+                onTap: () => s.go('notifications'),
+              );
+            },
+          ),
           IconBtn(
             Ic.heart,
             label: 'Favorites',

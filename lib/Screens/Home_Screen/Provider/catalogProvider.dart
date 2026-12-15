@@ -205,12 +205,38 @@ String resolveApiLensType(String appLensType, List<BrandElement> apiLensTypes) {
     if (name.isEmpty) continue;
     final clean = name.toLowerCase().replaceAll(RegExp(r'[\s_-]'), '');
     if (appLensType == 'SV' && (clean.contains('single') || clean == 'sv')) return name;
-    if (appLensType == 'KT' && clean.contains('kt')) return name;
+    if (appLensType == 'KT' && (clean.contains('kt') || clean.contains('bifocal'))) return name;
     if (appLensType == 'PROG' && clean.contains('prog')) return name;
     if (name.toLowerCase() == appLensType.trim().toLowerCase()) return name;
   }
   return appLensType;
 }
+
+/// Resolves the app's brand key or display name to the exact `brand` string
+/// returned by the backend catalog facets.
+String resolveApiBrand(String appBrandKey, String? brandName, List<BrandElement> apiBrands) {
+  String clean(String s) => s.trim().toLowerCase().replaceAll(RegExp(r'[\s_-]'), '');
+  final candidates = <String>[
+    if (brandName != null && brandName.trim().isNotEmpty) brandName.trim(),
+    appBrandKey.trim(),
+  ];
+  for (final cand in candidates) {
+    final cClean = clean(cand);
+    if (cClean.isEmpty) continue;
+    for (final item in apiBrands) {
+      final name = item.name?.trim() ?? '';
+      if (name.isEmpty) continue;
+      if (name.toLowerCase() == cand.toLowerCase() || clean(name) == cClean) {
+        return name;
+      }
+    }
+  }
+  if (brandName != null && brandName.trim().isNotEmpty) return brandName.trim();
+  return appBrandKey.trim();
+}
+
+/// Query key for live API filtering on Brand screen (All / SV / KT / PROG).
+typedef BrandCatalogQuery = ({String brandKey, String brandName, String appLensType});
 
 /// Query key for live API filtering on Lens Options & Results screens.
 typedef LensFilterQuery = ({String appLensType, String indicesKey, String coatingsKey});
@@ -264,6 +290,7 @@ String _resolveApiCoatingValue(String coatKey, CatalogResModel? baseRes) {
 
 Future<CatalogResModel> _fetchAllCatalogPages(
   AuthService service, {
+  String brand = '',
   required String lensType,
   dynamic index = '',
   String coating = '',
@@ -271,14 +298,14 @@ Future<CatalogResModel> _fetchAllCatalogPages(
   final first = await service.catalogData(
     pageNo: 1,
     limit: 100,
-    brand: '',
+    brand: brand,
     index: index,
     lensType: lensType,
     base: '',
     coating: coating,
     search: '',
     sortBy: '',
-  ); 
+  );
 
   final firstData = first.data;
   if (firstData == null) return first;
@@ -293,7 +320,7 @@ Future<CatalogResModel> _fetchAllCatalogPages(
     final next = await service.catalogData(
       pageNo: page,
       limit: 100,
-      brand: '',
+      brand: brand,
       index: index,
       lensType: lensType,
       base: '',
@@ -337,6 +364,37 @@ final lensOptionsProvider = FutureProvider.autoDispose.family<CatalogResModel, S
 
   final apiLensType = resolveApiLensType(appLensType, lensTypes);
   return await _fetchAllCatalogPages(service, lensType: apiLensType);
+});
+
+/// Fetches live catalog products for a specific brand, optionally filtered by lens type ('All', 'SV', 'KT', 'PROG').
+final brandCatalogProvider = FutureProvider.autoDispose.family<CatalogResModel, BrandCatalogQuery>((ref, query) async {
+  final service = ref.read(authServiceProvider);
+
+  var catalogData = ref.read(catalogProvider).data;
+  catalogData ??= await service.catalogData(
+    pageNo: 1,
+    limit: 1,
+    brand: '',
+    index: '',
+    lensType: '',
+    base: '',
+    coating: '',
+    search: '',
+    sortBy: '',
+  );
+
+  final apiBrands = catalogData.data?.facets?.brands ?? const <BrandElement>[];
+  final apiLensTypes = catalogData.data?.facets?.lensTypes ?? const <BrandElement>[];
+  final apiBrand = resolveApiBrand(query.brandKey, query.brandName, apiBrands);
+  final apiLensType = (query.appLensType == 'All' || query.appLensType.isEmpty)
+      ? ''
+      : resolveApiLensType(query.appLensType, apiLensTypes);
+
+  return await _fetchAllCatalogPages(
+    service,
+    brand: apiBrand,
+    lensType: apiLensType,
+  );
 });
 
 /// Fetches live filtered catalog data from API whenever lens type, lens index, or coating changes

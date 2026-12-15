@@ -65,7 +65,7 @@ class _ProfileScreenWidgetState extends State<ProfileScreenWidget> {
           _isImageUploaded = false;
           _uploadedImageUrl = null;
         });
-        widget.s.info('Photo selected. Tap "Save" on photo to upload.');
+        widget.s.info('Photo selected');
       }
     } catch (e) {
       widget.s.info('Failed to pick photo: $e');
@@ -88,11 +88,10 @@ class _ProfileScreenWidgetState extends State<ProfileScreenWidget> {
       if (newUrl != null && newUrl.isNotEmpty) {
         setState(() {
           _uploadedImageUrl = newUrl;
-          _customProfilePic = newUrl;
           _isImageUploaded = true;
           _isUploadingImage = false;
         });
-        widget.s.info('Image uploaded successfully! Click "Save" at top to update profile.');
+        widget.s.info('Image uploaded');
       } else {
         setState(() {
           _isUploadingImage = false;
@@ -127,23 +126,10 @@ class _ProfileScreenWidgetState extends State<ProfileScreenWidget> {
     });
 
     try {
-      String? photoUrl = _uploadedImageUrl ?? _customProfilePic ?? profile?.profilePic;
-
-      // If user selected an image but hasn't uploaded it via the photo Save button, upload it now
-      if (_pickedProfileImage != null && !_isImageUploaded) {
-        try {
-          final service = ref.read(authServiceProvider);
-          final uploadRes = await service.uploadImageData(file: _pickedProfileImage!);
-          if (uploadRes.data?.imageUrl != null && uploadRes.data!.imageUrl!.isNotEmpty) {
-            photoUrl = uploadRes.data!.imageUrl!;
-            _uploadedImageUrl = photoUrl;
-            _customProfilePic = photoUrl;
-            _isImageUploaded = true;
-          }
-        } catch (uploadError) {
-          debugPrint('Auto upload error: $uploadError');
-        }
-      }
+      // Only use the newly uploaded image URL if the user explicitly saved/uploaded it via the lower Save button
+      final String? photoUrl = (_isImageUploaded && _uploadedImageUrl != null && _uploadedImageUrl!.isNotEmpty)
+          ? _uploadedImageUrl
+          : (_customProfilePic ?? profile?.profilePic);
 
       final body = ProfileUpdateBodyModel(
         name: name.isNotEmpty ? name : profile?.name,
@@ -163,6 +149,7 @@ class _ProfileScreenWidgetState extends State<ProfileScreenWidget> {
       ref.invalidate(getProfileProvider);
 
       setState(() {
+        _customProfilePic = photoUrl;
         _isInitialized = false;
         _isEditing = false;
         _isSaving = false;
@@ -623,32 +610,11 @@ class _ProfileScreenWidgetState extends State<ProfileScreenWidget> {
         children: [
           Row(
             children: [
-              GestureDetector(
-                onTap: _isEditing ? () => _showImageSourcePicker(context) : null,
-                child: Stack(
-                  clipBehavior: Clip.none,
-                  children: [
-                    _buildAvatarBox(profilePic, size: 52, borderRadius: 10),
-                    if (_isEditing)
-                      Positioned(
-                        right: -3,
-                        bottom: -3,
-                        child: Container(
-                          padding: const EdgeInsets.all(3.5),
-                          decoration: BoxDecoration(
-                            color: const Color(0xFF192231),
-                            shape: BoxShape.circle,
-                            border: Border.all(color: Colors.white, width: 1.5),
-                          ),
-                          child: const Icon(
-                            Icons.camera_alt,
-                            size: 10,
-                            color: Colors.white,
-                          ),
-                        ),
-                      ),
-                  ],
-                ),
+              _buildAvatarBox(
+                profilePic,
+                size: 52,
+                borderRadius: 10,
+                showPickedPreview: false,
               ),
               const SizedBox(width: 14),
               Expanded(
@@ -941,289 +907,201 @@ class _ProfileScreenWidgetState extends State<ProfileScreenWidget> {
                   borderRadius: BorderRadius.circular(10),
                   border: Border.all(color: const Color(0xFFEBE6DD)),
                 ),
-                child: Row(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    GestureDetector(
-                      onTap: _isEditing ? () => _showImageSourcePicker(context) : null,
-                      child: Stack(
-                        clipBehavior: Clip.none,
-                        children: [
-                          _buildAvatarBox(profilePic, size: 48, borderRadius: 8),
-                          if (_isEditing)
-                            Positioned(
-                              right: -3,
-                              bottom: -3,
-                              child: Container(
-                                padding: const EdgeInsets.all(3),
-                                decoration: BoxDecoration(
-                                  color: const Color(0xFF192231),
-                                  shape: BoxShape.circle,
-                                  border: Border.all(color: Colors.white, width: 1.5),
-                                ),
-                                child: const Icon(
-                                  Icons.camera_alt,
-                                  size: 9,
-                                  color: Colors.white,
-                                ),
-                              ),
-                            ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          const Text(
-                            'Profile Photo on file',
-                            style: TextStyle(
-                              fontSize: 13.5,
-                              fontWeight: FontWeight.w700,
-                              color: Color(0xFF161B26),
-                            ),
-                          ),
-                          const SizedBox(height: 2),
-                          Text(
-                            _isEditing && _pickedProfileImage != null && !_isImageUploaded
-                                ? 'Photo selected • Tap Save'
-                                : _isImageUploaded
-                                    ? 'Photo uploaded • Tap Save above'
-                                    : 'Account owner or representative photo',
-                            style: TextStyle(
-                              fontSize: 11.5,
-                              color: _isEditing && _pickedProfileImage != null && !_isImageUploaded
-                                  ? const Color(0xFFB45309)
-                                  : _isImageUploaded
-                                      ? const Color(0xFF15803D)
-                                      : const Color(0xFF767471),
-                              fontWeight: (_pickedProfileImage != null || _isImageUploaded)
-                                  ? FontWeight.w600
-                                  : FontWeight.normal,
-                            ),
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    if (!_isEditing)
-                      GestureDetector(
-                        onTap: () => _viewImageDialog(
-                          context,
-                          title: 'Profile Photo',
-                          rawPath: profilePic,
-                        ),
-                        behavior: HitTestBehavior.opaque,
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
-                          decoration: BoxDecoration(
-                            color: Colors.white,
-                            borderRadius: BorderRadius.circular(20),
-                            border: Border.all(color: const Color(0xFFD4CEC4)),
-                          ),
-                          child: const Row(
-                            mainAxisSize: MainAxisSize.min,
+                    Row(
+                      children: [
+                        GestureDetector(
+                          onTap: _isEditing ? () => _showImageSourcePicker(context) : null,
+                          child: Stack(
+                            clipBehavior: Clip.none,
                             children: [
-                              Icon(
-                                Icons.visibility_outlined,
-                                size: 14,
-                                color: Color(0xFF1E2530),
-                              ),
-                              SizedBox(width: 5),
-                              Text(
-                                'View',
-                                style: TextStyle(
-                                  fontSize: 12.5,
-                                  fontWeight: FontWeight.w600,
-                                  color: Color(0xFF1E2530),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      )
-                    else if (_pickedProfileImage != null && !_isImageUploaded)
-                      Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          GestureDetector(
-                            onTap: _isUploadingImage ? null : () => _uploadSelectedImage(ref),
-                            behavior: HitTestBehavior.opaque,
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
-                              decoration: BoxDecoration(
-                                color: const Color(0xFF192231),
-                                borderRadius: BorderRadius.circular(20),
-                                boxShadow: const [
-                                  BoxShadow(
-                                    color: Color(0x14000000),
-                                    blurRadius: 4,
-                                    offset: Offset(0, 2),
-                                  ),
-                                ],
-                              ),
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  if (_isUploadingImage) ...[
-                                    const SizedBox(
-                                      width: 12,
-                                      height: 12,
-                                      child: CircularProgressIndicator(
-                                        strokeWidth: 2,
-                                        valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
-                                      ),
+                              _buildAvatarBox(profilePic, size: 48, borderRadius: 8),
+                              if (_isEditing)
+                                Positioned(
+                                  right: -3,
+                                  bottom: -3,
+                                  child: Container(
+                                    padding: const EdgeInsets.all(3),
+                                    decoration: BoxDecoration(
+                                      color: const Color(0xFF192231),
+                                      shape: BoxShape.circle,
+                                      border: Border.all(color: Colors.white, width: 1.5),
                                     ),
-                                    const SizedBox(width: 5),
-                                    const Text(
-                                      'Saving...',
-                                      style: TextStyle(
-                                        fontSize: 12,
-                                        fontWeight: FontWeight.w600,
-                                        color: Colors.white,
-                                      ),
-                                    ),
-                                  ] else ...[
-                                    const Icon(
-                                      Icons.cloud_upload_outlined,
-                                      size: 14,
+                                    child: const Icon(
+                                      Icons.camera_alt,
+                                      size: 9,
                                       color: Colors.white,
                                     ),
-                                    const SizedBox(width: 4),
-                                    const Text(
-                                      'Save',
-                                      style: TextStyle(
-                                        fontSize: 12,
-                                        fontWeight: FontWeight.w600,
-                                        color: Colors.white,
-                                      ),
-                                    ),
-                                  ],
-                                ],
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 6),
-                          GestureDetector(
-                            onTap: _isUploadingImage ? null : () => _showImageSourcePicker(context),
-                            behavior: HitTestBehavior.opaque,
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 7),
-                              decoration: BoxDecoration(
-                                color: Colors.white,
-                                borderRadius: BorderRadius.circular(20),
-                                border: Border.all(color: const Color(0xFFD4CEC4)),
-                              ),
-                              child: const Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Icon(Icons.camera_alt_outlined, size: 14, color: Color(0xFF1E2530)),
-                                  SizedBox(width: 3),
-                                  Text(
-                                    'Change',
-                                    style: TextStyle(
-                                      fontSize: 11.5,
-                                      fontWeight: FontWeight.w600,
-                                      color: Color(0xFF1E2530),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ),
-                        ],
-                      )
-                    else if (_isImageUploaded)
-                      Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
-                            decoration: BoxDecoration(
-                              color: const Color(0xFFE8F5E9),
-                              borderRadius: BorderRadius.circular(14),
-                              border: Border.all(color: const Color(0xFFA5D6A7)),
-                            ),
-                            child: const Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Icon(Icons.check_circle_rounded, size: 12, color: Color(0xFF2E7D32)),
-                                SizedBox(width: 3),
-                                Text(
-                                  'Saved',
-                                  style: TextStyle(
-                                    fontSize: 11,
-                                    fontWeight: FontWeight.w700,
-                                    color: Color(0xFF2E7D32),
                                   ),
                                 ),
-                              ],
-                            ),
+                            ],
                           ),
-                          const SizedBox(width: 6),
-                          GestureDetector(
-                            onTap: () => _showImageSourcePicker(context),
-                            behavior: HitTestBehavior.opaque,
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
-                              decoration: BoxDecoration(
-                                color: Colors.white,
-                                borderRadius: BorderRadius.circular(20),
-                                border: Border.all(color: const Color(0xFFD4CEC4)),
-                              ),
-                              child: const Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Icon(Icons.camera_alt_outlined, size: 14, color: Color(0xFF1E2530)),
-                                  SizedBox(width: 4),
-                                  Text(
-                                    'Change',
-                                    style: TextStyle(
-                                      fontSize: 12,
-                                      fontWeight: FontWeight.w600,
-                                      color: Color(0xFF1E2530),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ),
-                        ],
-                      )
-                    else
-                      GestureDetector(
-                        onTap: () => _showImageSourcePicker(context),
-                        behavior: HitTestBehavior.opaque,
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
-                          decoration: BoxDecoration(
-                            color: Colors.white,
-                            borderRadius: BorderRadius.circular(20),
-                            border: Border.all(color: const Color(0xFFD4CEC4)),
-                          ),
-                          child: const Row(
-                            mainAxisSize: MainAxisSize.min,
+                        ),
+                        const SizedBox(width: 12),
+                        const Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Icon(
-                                Icons.camera_alt_outlined,
-                                size: 14,
-                                color: Color(0xFF1E2530),
-                              ),
-                              SizedBox(width: 5),
                               Text(
-                                'Change',
+                                'Profile Photo on file',
                                 style: TextStyle(
-                                  fontSize: 12.5,
-                                  fontWeight: FontWeight.w600,
-                                  color: Color(0xFF1E2530),
+                                  fontSize: 13.5,
+                                  fontWeight: FontWeight.w700,
+                                  color: Color(0xFF161B26),
                                 ),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                              SizedBox(height: 2),
+                              Text(
+                                'Account owner photo',
+                                style: TextStyle(
+                                  fontSize: 11.5,
+                                  color: Color(0xFF767471),
+                                ),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
                               ),
                             ],
                           ),
                         ),
+                        if (!_isEditing) ...[
+                          const SizedBox(width: 8),
+                          GestureDetector(
+                            onTap: () => _viewImageDialog(
+                              context,
+                              title: 'Profile Photo',
+                              rawPath: profilePic,
+                            ),
+                            behavior: HitTestBehavior.opaque,
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+                              decoration: BoxDecoration(
+                                color: Colors.white,
+                                borderRadius: BorderRadius.circular(20),
+                                border: Border.all(color: const Color(0xFFD4CEC4)),
+                              ),
+                              child: const Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(
+                                    Icons.visibility_outlined,
+                                    size: 14,
+                                    color: Color(0xFF1E2530),
+                                  ),
+                                  SizedBox(width: 5),
+                                  Text(
+                                    'View',
+                                    style: TextStyle(
+                                      fontSize: 12.5,
+                                      fontWeight: FontWeight.w600,
+                                      color: Color(0xFF1E2530),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ] else if (_pickedProfileImage == null && !_isImageUploaded) ...[
+                          const SizedBox(width: 8),
+                          _buildChangePhotoButton(context),
+                        ],
+                      ],
+                    ),
+                    if (_isEditing && (_pickedProfileImage != null || _isImageUploaded)) ...[
+                      const SizedBox(height: 10),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.end,
+                        children: [
+                          _buildChangePhotoButton(context),
+                          const SizedBox(width: 8),
+                          if (!_isImageUploaded)
+                            GestureDetector(
+                              onTap: _isUploadingImage ? null : () => _uploadSelectedImage(ref),
+                              behavior: HitTestBehavior.opaque,
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                                decoration: BoxDecoration(
+                                  color: const Color(0xFF192231),
+                                  borderRadius: BorderRadius.circular(20),
+                                  boxShadow: const [
+                                    BoxShadow(
+                                      color: Color(0x14000000),
+                                      blurRadius: 4,
+                                      offset: Offset(0, 2),
+                                    ),
+                                  ],
+                                ),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    if (_isUploadingImage) ...[
+                                      const SizedBox(
+                                        width: 12,
+                                        height: 12,
+                                        child: CircularProgressIndicator(
+                                          strokeWidth: 2,
+                                          valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
+                                        ),
+                                      ),
+                                      const SizedBox(width: 6),
+                                      const Text(
+                                        'Saving...',
+                                        style: TextStyle(
+                                          fontSize: 12,
+                                          fontWeight: FontWeight.w600,
+                                          color: Colors.white,
+                                        ),
+                                      ),
+                                    ] else ...[
+                                      const Icon(
+                                        Icons.cloud_upload_outlined,
+                                        size: 14,
+                                        color: Colors.white,
+                                      ),
+                                      const SizedBox(width: 5),
+                                      const Text(
+                                        'Save',
+                                        style: TextStyle(
+                                          fontSize: 12,
+                                          fontWeight: FontWeight.w600,
+                                          color: Colors.white,
+                                        ),
+                                      ),
+                                    ],
+                                  ],
+                                ),
+                              ),
+                            )
+                          else
+                            Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+                              decoration: BoxDecoration(
+                                color: const Color(0xFFE8F5E9),
+                                borderRadius: BorderRadius.circular(20),
+                                border: Border.all(color: const Color(0xFFA5D6A7)),
+                              ),
+                              child: const Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(Icons.check_circle_rounded, size: 14, color: Color(0xFF2E7D32)),
+                                  SizedBox(width: 4),
+                                  Text(
+                                    'Saved',
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w700,
+                                      color: Color(0xFF2E7D32),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                        ],
                       ),
+                    ],
                   ],
                 ),
               ),
@@ -2114,14 +1992,49 @@ class _ProfileScreenWidgetState extends State<ProfileScreenWidget> {
     );
   }
 
+  Widget _buildChangePhotoButton(BuildContext context) {
+    return GestureDetector(
+      onTap: _isUploadingImage ? null : () => _showImageSourcePicker(context),
+      behavior: HitTestBehavior.opaque,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(color: const Color(0xFFD4CEC4)),
+        ),
+        child: const Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              Icons.camera_alt_outlined,
+              size: 14,
+              color: Color(0xFF1E2530),
+            ),
+            SizedBox(width: 5),
+            Text(
+              'Change',
+              style: TextStyle(
+                fontSize: 12.5,
+                fontWeight: FontWeight.w600,
+                color: Color(0xFF1E2530),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   // ---------------------------------------------------------------- Avatar / Image Box
   Widget _buildAvatarBox(
     String? rawPath, {
     required double size,
     required double borderRadius,
     bool isDoc = false,
+    bool showPickedPreview = true,
   }) {
-    if (!isDoc && _pickedProfileImage != null) {
+    if (!isDoc && showPickedPreview && _pickedProfileImage != null) {
       return Container(
         width: size,
         height: size,

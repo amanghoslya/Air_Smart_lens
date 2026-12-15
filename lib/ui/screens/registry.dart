@@ -4,6 +4,7 @@ import '../../state/app_state.dart';
 import '../shell.dart';
 import 'browse_screens.dart';
 import 'menu_screens.dart';
+import 'notifications_screen.dart';
 import 'order_screens.dart';
 import 'invoices_screen.dart';
 import 'transactions_screen.dart';
@@ -42,6 +43,7 @@ const Map<String, ScreenBuilder> screens = {
   'grid': gridScreen,
   'search': searchScreen,
   'wishlist': wishlistScreen,
+  'notifications': notificationsScreen,
   'rangetype': rangeTypeScreen,
   'rangelist': rangeListScreen,
   'rangeprods': rangeProdsScreen,

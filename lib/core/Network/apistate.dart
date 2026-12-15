@@ -1,9 +1,15 @@
+import 'package:air_smart_lens/core/Data/BodyModel/GenrateLensQrCodeBodyModel.dart';
 import 'package:air_smart_lens/core/Data/BodyModel/ProfileUpdateBodyModel.dart';
 import 'package:air_smart_lens/core/Data/BodyModel/SearchPowerBodyModel.dart';
 import 'package:air_smart_lens/core/Data/BodyModel/StockDecisionBodyModel.dart';
 import 'package:air_smart_lens/core/Data/BodyModel/catalogBodyModel.dart';
+import 'package:air_smart_lens/core/Data/responseModel/GenrateLensQrCodeResModel.dart';
 import 'package:air_smart_lens/core/Data/responseModel/InvoicesFetchedDetailsResModel.dart';
 import 'package:air_smart_lens/core/Data/responseModel/InvoicesFetchedListResModel.dart';
+import 'package:air_smart_lens/core/Data/responseModel/NotificationAllMarkReadResModel.dart' hide Data;
+import 'package:air_smart_lens/core/Data/responseModel/NotificationMarkReadResModel.dart' hide Data;
+import 'package:air_smart_lens/core/Data/responseModel/NotificationUnreadCountResModel .dart' hide Data;
+import 'package:air_smart_lens/core/Data/responseModel/NotificationsResModel.dart';
 import 'package:air_smart_lens/core/Data/responseModel/OrderCancelledResModel.dart';
 import 'package:air_smart_lens/core/Data/responseModel/OrderDetailsResModel.dart';
 import 'package:air_smart_lens/core/Data/responseModel/OrderListResModel.dart';
@@ -22,6 +28,7 @@ import 'package:air_smart_lens/core/Data/BodyModel/verifyOtpBodyModel.dart';
 import 'package:air_smart_lens/core/Data/responseModel/brandsResModel.dart';
 import 'package:air_smart_lens/core/Data/responseModel/getProfileResModel.dart';
 import 'package:air_smart_lens/core/Data/responseModel/verifyOtpResModel.dart';
+import 'package:air_smart_lens/core/Data/responseModel/WishlistFetchedResModel.dart' hide Data;
 
 import '../Data/responseModel/sendOtpResModel.dart';
 
@@ -89,5 +96,27 @@ abstract class ApiState {
 
   @GET("/customer/transactions?page=1&limit=20&kind=all&from=&to=")
   Future<TransactionsResModel> transactionsList();
-  
+
+  @GET('/customer/notifications/list')
+  Future<NotificationsResModel> notificationsList({
+    @Query('pageNo') int pageNo = 1,
+    @Query('limit') int limit = 20,
+  });
+
+  @GET('/customer/notifications/unread-count')
+  Future<NotificationUnreadCountResModel> notificationUnreadCount();
+
+  @PATCH('/customer/notifications/read-all')
+  Future<NotificationAllMarkReadResModel> notificationAllMarkRead();
+
+  @PATCH('/customer/notifications/{id}/read')
+  Future<NotificationMarkReadResModel> notificationMarkRead(@Path('id') String id);
+
+  @POST('/customer/qr')
+  Future<GenrateLensQrCodeResModel> generateLensQrCode(
+    @Body() GenrateLensQrCodeBodyModel body,
+  );
+
+  @GET('/customer/wishlist')
+  Future<WishlistFetchedResModel> getWishlist();
 }

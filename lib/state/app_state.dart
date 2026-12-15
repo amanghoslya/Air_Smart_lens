@@ -219,7 +219,7 @@ class AppState extends ChangeNotifier {
   static String _resolveAppLensType(String? raw, String fallback) {
     final clean = (raw ?? '').trim().toLowerCase().replaceAll(RegExp(r'[\s_-]'), '');
     if (clean.contains('single') || clean == 'sv') return LensType.sv;
-    if (clean.contains('kt')) return LensType.kt;
+    if (clean.contains('kt') || clean.contains('bifocal')) return LensType.kt;
     if (clean.contains('prog')) return LensType.prog;
     return fallback;
   }

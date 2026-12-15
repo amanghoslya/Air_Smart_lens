@@ -9,141 +9,141 @@ ProductDetailsResModel productDetailsResModelFromJson(String str) => ProductDeta
 String productDetailsResModelToJson(ProductDetailsResModel data) => json.encode(data.toJson());
 
 class ProductDetailsResModel {
-    String? message;
-    int? code;
-    bool? error;
-    Data? data;
+  String? message;
+  int? code;
+  bool? error;
+  Data? data;
 
-    ProductDetailsResModel({
-        this.message,
-        this.code,
-        this.error,
-        this.data,
-    });
+  ProductDetailsResModel({
+    this.message,
+    this.code,
+    this.error,
+    this.data,
+  });
 
-    factory ProductDetailsResModel.fromJson(Map<String, dynamic> json) => ProductDetailsResModel(
+  factory ProductDetailsResModel.fromJson(Map<String, dynamic> json) => ProductDetailsResModel(
         message: json["message"],
         code: json["code"],
         error: json["error"],
         data: json["data"] == null ? null : Data.fromJson(json["data"]),
-    );
+      );
 
-    Map<String, dynamic> toJson() => {
+  Map<String, dynamic> toJson() => {
         "message": message,
         "code": code,
         "error": error,
         "data": data?.toJson(),
-    };
+      };
 }
 
 class Data {
-    String? id;
-    String? brand;
-    String? brandImage;
-    String? productImage;
-    double? index;
-    String? base;
-    String? coating;
-    String? lensType;
-    int? diameter;
-    String? productCode;
-    bool? nAFlag;
-    String? valueTier;
-    Exclusivity? exclusivity;
-    int? minSph;
-    int? maxSph;
-    double? minCyl;
-    int? maxCyl;
-    String? rangeLabel;
-    String? productName;
-    String? powerKind;
-    double? stepSph;
-    double? stepCyl;
-    int? minAdd;
-    int? maxAdd;
-    double? stepAdd;
-    int? axis;
-    String? axisRule;
-    dynamic axisStep;
-    bool? sphereSmallerThanCylinder;
-    dynamic gradeQuantity;
-    dynamic gradeRate;
-    String? lensNature;
-    String? purchaseStatus;
-    String? returnStatus;
-    String? partNumber;
-    int? lowStockThreshold;
-    bool? isActive;
-    bool? isDisable;
-    bool? isDeleted;
-    int? date;
-    int? month;
-    int? year;
-    int? createdAt;
-    int? updatedAt;
-    int? v;
-    String? brandName;
-    int? customerPrice;
-    bool? isNegotiated;
-    String? pricingTier;
-    bool? available;
-    List<dynamic>? powers;
+  String? id;
+  String? brand;
+  String? brandImage;
+  String? productImage;
+  double? index;
+  String? base;
+  String? coating;
+  String? lensType;
+  int? diameter;
+  String? productCode;
+  bool? nAFlag;
+  String? valueTier;
+  Exclusivity? exclusivity;
+  int? minSph;
+  int? maxSph;
+  double? minCyl;
+  int? maxCyl;
+  String? rangeLabel;
+  String? productName;
+  String? powerKind;
+  double? stepSph;
+  double? stepCyl;
+  int? minAdd;
+  int? maxAdd;
+  double? stepAdd;
+  int? axis;
+  String? axisRule;
+  dynamic axisStep;
+  bool? sphereSmallerThanCylinder;
+  dynamic gradeQuantity;
+  dynamic gradeRate;
+  String? lensNature;
+  String? purchaseStatus;
+  String? returnStatus;
+  String? partNumber;
+  int? lowStockThreshold;
+  bool? isActive;
+  bool? isDisable;
+  bool? isDeleted;
+  int? date;
+  int? month;
+  int? year;
+  int? createdAt;
+  int? updatedAt;
+  int? v;
+  String? brandName;
+  int? customerPrice;
+  bool? isNegotiated;
+  String? pricingTier;
+  bool? available;
+  List<dynamic>? powers;
 
-    Data({
-        this.id,
-        this.brand,
-        this.brandImage,
-        this.productImage,
-        this.index,
-        this.base,
-        this.coating,
-        this.lensType,
-        this.diameter,
-        this.productCode,
-        this.nAFlag,
-        this.valueTier,
-        this.exclusivity,
-        this.minSph,
-        this.maxSph,
-        this.minCyl,
-        this.maxCyl,
-        this.rangeLabel,
-        this.productName,
-        this.powerKind,
-        this.stepSph,
-        this.stepCyl,
-        this.minAdd,
-        this.maxAdd,
-        this.stepAdd,
-        this.axis,
-        this.axisRule,
-        this.axisStep,
-        this.sphereSmallerThanCylinder,
-        this.gradeQuantity,
-        this.gradeRate,
-        this.lensNature,
-        this.purchaseStatus,
-        this.returnStatus,
-        this.partNumber,
-        this.lowStockThreshold,
-        this.isActive,
-        this.isDisable,
-        this.isDeleted,
-        this.date,
-        this.month,
-        this.year,
-        this.createdAt,
-        this.updatedAt,
-        this.v,
-        this.brandName,
-        this.customerPrice,
-        this.isNegotiated,
-        this.pricingTier,
-        this.available,
-        this.powers,
-    });
+  Data({
+    this.id,
+    this.brand,
+    this.brandImage,
+    this.productImage,
+    this.index,
+    this.base,
+    this.coating,
+    this.lensType,
+    this.diameter,
+    this.productCode,
+    this.nAFlag,
+    this.valueTier,
+    this.exclusivity,
+    this.minSph,
+    this.maxSph,
+    this.minCyl,
+    this.maxCyl,
+    this.rangeLabel,
+    this.productName,
+    this.powerKind,
+    this.stepSph,
+    this.stepCyl,
+    this.minAdd,
+    this.maxAdd,
+    this.stepAdd,
+    this.axis,
+    this.axisRule,
+    this.axisStep,
+    this.sphereSmallerThanCylinder,
+    this.gradeQuantity,
+    this.gradeRate,
+    this.lensNature,
+    this.purchaseStatus,
+    this.returnStatus,
+    this.partNumber,
+    this.lowStockThreshold,
+    this.isActive,
+    this.isDisable,
+    this.isDeleted,
+    this.date,
+    this.month,
+    this.year,
+    this.createdAt,
+    this.updatedAt,
+    this.v,
+    this.brandName,
+    this.customerPrice,
+    this.isNegotiated,
+    this.pricingTier,
+    this.available,
+    this.powers,
+  });
 
-    factory Data.fromJson(Map<String, dynamic> json) => Data(
+  factory Data.fromJson(Map<String, dynamic> json) => Data(
         id: json["_id"],
         brand: json["brand"],
         brandImage: json["brand_image"],
@@ -195,9 +195,9 @@ class Data {
         pricingTier: json["pricing_tier"],
         available: json["available"],
         powers: json["powers"] == null ? [] : List<dynamic>.from(json["powers"]!.map((x) => x)),
-    );
+      );
 
-    Map<String, dynamic> toJson() => {
+  Map<String, dynamic> toJson() => {
         "_id": id,
         "brand": brand,
         "brand_image": brandImage,
@@ -249,29 +249,28 @@ class Data {
         "pricing_tier": pricingTier,
         "available": available,
         "powers": powers == null ? [] : List<dynamic>.from(powers!.map((x) => x)),
-    };
+      };
 }
 
 class Exclusivity {
-    dynamic city;
-    dynamic customerId;
+  dynamic city;
+  dynamic customerId;
 
-    Exclusivity({
-        this.city,
-        this.customerId,
-    });
+  Exclusivity({
+    this.city,
+    this.customerId,
+  });
 
-    factory Exclusivity.fromJson(Map<String, dynamic> json) => Exclusivity(
+  factory Exclusivity.fromJson(Map<String, dynamic> json) => Exclusivity(
         city: json["city"],
         customerId: json["customer_id"],
-    );
+      );
 
-    Map<String, dynamic> toJson() => {
+  Map<String, dynamic> toJson() => {
         "city": city,
         "customer_id": customerId,
-    };
+      };
 }
 
 typedef ProductDetailsData = Data;
 typedef ProductDetailsExclusivity = Exclusivity;
-

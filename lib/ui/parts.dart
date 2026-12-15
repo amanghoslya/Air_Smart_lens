@@ -419,7 +419,10 @@ class BrandProductCard extends StatelessWidget {
                               name,
                               style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w600, color: c.ink),
                             ),
-                            Text('${_typeName[p.ptype]} · ${titlecase(p.base)}', style: AppText.small(c)),
+                            Text(
+                              p.base.trim().isNotEmpty ? '${_typeName[p.ptype] ?? p.ptype} · ${titlecase(p.base)}' : (_typeName[p.ptype] ?? p.ptype),
+                              style: AppText.small(c),
+                            ),
                             if (s.showPrice && from != null)
                               Padding(
                                 padding: const EdgeInsets.only(top: 3),

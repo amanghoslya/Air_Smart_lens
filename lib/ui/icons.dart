@@ -17,6 +17,7 @@ class Ic {
   static const arrow = IconDef(['M5 12h14M13 6l6 6-6 6'], stroke: 1.8);
   static const search = IconDef(['c 11 11 6.5', 'M20 20l-4.2-4.2'], stroke: 1.7);
   static const bag = IconDef(['M5 8h14l-1.2 12H6.2z', 'M9 8a3 3 0 0 1 6 0']);
+  static const bell = IconDef(['M18 8.5A6 6 0 0 0 6 8.5c0 6.5-2.8 8.5-2.8 8.5h17.6S18 15 18 8.5', 'M10.3 20a2 2 0 0 0 3.4 0']);
   static const heart = IconDef(['M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z']);
   static const chev = IconDef(['M9 6l6 6-6 6'], stroke: 1.7);
   static const glasses = IconDef(['c 7 14 3.5', 'c 17 14 3.5', 'M10.5 14h3M3.5 13l1.5-5M20.5 13l-1.5-5']);
@@ -72,6 +73,7 @@ class Ic {
     'out': IconDef(['M14 4.5H6v15h8M10.5 12H20M17 9l3 3-3 3']),
     'qr': qr,
     'moon': moon,
+    'bell': bell,
   };
 
   /// Feature icons used on the product page.

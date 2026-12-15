@@ -1,13 +1,19 @@
 import 'dart:io';
 import 'dart:typed_data';
 import 'package:dio/dio.dart';
+import 'package:air_smart_lens/core/Data/BodyModel/GenrateLensQrCodeBodyModel.dart';
 import 'package:air_smart_lens/core/Data/BodyModel/ProfileUpdateBodyModel.dart';
 import 'package:air_smart_lens/core/Data/BodyModel/StockDecisionBodyModel.dart';
 import 'package:air_smart_lens/core/Data/BodyModel/catalogBodyModel.dart';
 import 'package:air_smart_lens/core/Data/BodyModel/sendOtpBodyModel.dart';
 import 'package:air_smart_lens/core/Data/BodyModel/verifyOtpBodyModel.dart';
+import 'package:air_smart_lens/core/Data/responseModel/GenrateLensQrCodeResModel.dart';
 import 'package:air_smart_lens/core/Data/responseModel/InvoicesFetchedDetailsResModel.dart';
 import 'package:air_smart_lens/core/Data/responseModel/InvoicesFetchedListResModel.dart';
+import 'package:air_smart_lens/core/Data/responseModel/NotificationAllMarkReadResModel.dart' hide Data;
+import 'package:air_smart_lens/core/Data/responseModel/NotificationMarkReadResModel.dart' hide Data;
+import 'package:air_smart_lens/core/Data/responseModel/NotificationUnreadCountResModel .dart' hide Data;
+import 'package:air_smart_lens/core/Data/responseModel/NotificationsResModel.dart';
 import 'package:air_smart_lens/core/Data/responseModel/OrderCancelledResModel.dart';
 import 'package:air_smart_lens/core/Data/responseModel/OrderDetailsResModel.dart';
 import 'package:air_smart_lens/core/Data/responseModel/OrderListResModel.dart';
@@ -17,7 +23,7 @@ import 'package:air_smart_lens/core/Data/responseModel/StockDecisionResModel.dar
 import 'package:air_smart_lens/core/Data/responseModel/UploadImageResModel.dart';
 import 'package:air_smart_lens/core/Data/responseModel/brandsResModel.dart';
 import 'package:air_smart_lens/core/Data/responseModel/catalogResModel.dart';
-import 'package:air_smart_lens/core/Data/responseModel/getProfileResModel.dart';
+import 'package:air_smart_lens/core/Data/responseModel/getProfileResModel.dart' hide Platform;
 import 'package:air_smart_lens/core/Data/responseModel/productDetailsResModel.dart';
 import 'package:air_smart_lens/core/Data/responseModel/rangesResModel.dart';
 import 'package:air_smart_lens/core/Data/responseModel/rangeProductsResModel.dart';
@@ -314,6 +320,76 @@ class AuthService {
   Future<TransactionsResModel> transactionsData() async {
     try {
       final response = await api.transactionsList();
+      return response;
+    } catch (e) {
+      rethrow;
+    }
+  }
+
+  Future<NotificationsResModel> notificationsData({
+    int pageNo = 1,
+    int limit = 20,
+  }) async {
+    try {
+      final response = await api.notificationsList(pageNo: pageNo, limit: limit);
+      return response;
+    } catch (e) {
+      rethrow;
+    }
+  }
+
+  Future<NotificationUnreadCountResModel> notificationUnreadCountData() async {
+    try {
+      final response = await api.notificationUnreadCount();
+      return response;
+    } catch (e) {
+      rethrow;
+    }
+  }
+
+  Future<NotificationAllMarkReadResModel> notificationAllMarkReadData() async {
+    try {
+      final response = await api.notificationAllMarkRead();
+      return response;
+    } catch (e) {
+      rethrow;
+    }
+  }
+
+  Future<NotificationMarkReadResModel> notificationMarkReadData({
+    required String id,
+  }) async {
+    try {
+      final response = await api.notificationMarkRead(id);
+      return response;
+    } catch (e) {
+      rethrow;
+    }
+  }
+
+  Future<GenrateLensQrCodeResModel> generateLensQrCodeData({
+    GenrateLensQrCodeBodyModel? body,
+    String? productId,
+    String? eye,
+    Rx? rx,
+    num? sph,
+    num? cyl,
+    int? axis,
+    num? add,
+    String? label,
+  }) async {
+    try {
+      final requestBody = body ??
+          GenrateLensQrCodeBodyModel(
+            productId: productId,
+            eye: eye,
+            rx: rx ??
+                (sph != null || cyl != null || axis != null || add != null
+                    ? Rx(sph: sph, cyl: cyl, axis: axis, add: add)
+                    : null),
+            label: label,
+          );
+      final response = await api.generateLensQrCode(requestBody);
       return response;
     } catch (e) {
       rethrow;

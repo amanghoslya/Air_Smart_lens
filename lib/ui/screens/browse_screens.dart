@@ -4,7 +4,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../Screens/Browse_Screen/Provider/getProfileProvider.dart';
 import '../../core/Data/responseModel/getProfileResModel.dart';
 import '../../Screens/Home_Screen/Provider/brandsProvider.dart';
+import '../../Screens/Home_Screen/Provider/catalogProvider.dart';
 import '../../core/Data/responseModel/brandsResModel.dart';
+import '../../core/Data/responseModel/catalogResModel.dart' as catalog_res;
 import '../../core/brands.dart';
 import '../../core/format.dart';
 import '../../core/models.dart';
@@ -135,7 +137,6 @@ class AccountScreenWidget extends ConsumerWidget {
             item(
               'Staff logins',
               'Show prices · show availability · add to cart · place order',
-              
               () => s.go('stafflogins'),
             ),
           item(
@@ -188,6 +189,30 @@ class ApiBrandsGrid extends ConsumerWidget {
   final AppState s;
   const ApiBrandsGrid({super.key, required this.s});
 
+  static String _normBrand(String? v) => (v ?? '').trim().toLowerCase().replaceAll(RegExp(r'[\s_-]'), '');
+
+  static Map<String, int> _brandCountsFromCatalog(catalog_res.CatalogResModel res) {
+    final counts = <String, int>{};
+    final items = res.data?.list ?? const <catalog_res.ListElement>[];
+    final hasMore = res.data?.hasNextPage == true;
+
+    if (!hasMore || (res.data?.facets?.brands ?? const <catalog_res.BrandElement>[]).isEmpty) {
+      for (final el in items) {
+        final key = _normBrand(el.brand);
+        if (key.isEmpty) continue;
+        counts[key] = (counts[key] ?? 0) + 1;
+      }
+      return counts;
+    }
+
+    for (final b in res.data?.facets?.brands ?? const <catalog_res.BrandElement>[]) {
+      final key = _normBrand(b.name);
+      if (key.isEmpty) continue;
+      counts[key] = b.count ?? 0;
+    }
+    return counts;
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final c = context.c;
@@ -202,11 +227,45 @@ class ApiBrandsGrid extends ConsumerWidget {
             ),
         ];
 
-    Widget buildGrid(List<BrandItem> rawList) {
+    Widget skeleton() => LayoutBuilder(
+          builder: (context, cons) {
+            final w = (cons.maxWidth - 10) / 2;
+            return Wrap(
+              spacing: 10,
+              runSpacing: 10,
+              children: [
+                for (var i = 0; i < 6; i++)
+                  SizedBox(
+                    width: w,
+                    child: AspectRatio(
+                      aspectRatio: 4 / 5,
+                      child: Container(
+                        decoration: BoxDecoration(
+                          color: c.card2,
+                          borderRadius: BorderRadius.circular(16),
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            );
+          },
+        );
+
+    Widget buildGrid(List<BrandItem> rawList, {Map<String, int>? apiFilterCounts, bool useLocalFallback = false}) {
       final items = rawList.where((item) {
         if (f == 'All') return true;
-        final ps = brandProducts(item.key, s.catalog);
-        return ps.any((p) => p.ptype == f);
+        if (apiFilterCounts != null) {
+          final kName = _normBrand(item.name);
+          final kKey = _normBrand(item.key);
+          final cnt = apiFilterCounts[kName] ?? apiFilterCounts[kKey] ?? 0;
+          return cnt > 0;
+        }
+        if (useLocalFallback) {
+          final ps = brandProducts(item.key, s.catalog);
+          return ps.any((p) => p.ptype == f);
+        }
+        return true;
       }).toList();
 
       if (items.isEmpty) {
@@ -223,7 +282,12 @@ class ApiBrandsGrid extends ConsumerWidget {
               for (final item in items)
                 SizedBox(
                   width: w,
-                  child: _BrandCard(s: s, item: item),
+                  child: _BrandCard(
+                    s: s,
+                    item: item,
+                    dynamicCount: apiFilterCounts != null ? (apiFilterCounts[_normBrand(item.name)] ?? apiFilterCounts[_normBrand(item.key)]) : null,
+                    useLocalFallback: useLocalFallback,
+                  ),
                 ),
             ],
           );
@@ -231,41 +295,41 @@ class ApiBrandsGrid extends ConsumerWidget {
       );
     }
 
-    return ref.watch(brandsProvider).when(
-          data: (list) => buildGrid(list.isEmpty ? localBrands() : list),
-          error: (e, st) => buildGrid(localBrands()),
-          loading: () => LayoutBuilder(
-            builder: (context, cons) {
-              final w = (cons.maxWidth - 10) / 2;
-              return Wrap(
-                spacing: 10,
-                runSpacing: 10,
-                children: [
-                  for (var i = 0; i < 6; i++)
-                    SizedBox(
-                      width: w,
-                      child: AspectRatio(
-                        aspectRatio: 4 / 5,
-                        child: Container(
-                          decoration: BoxDecoration(
-                            color: c.card2,
-                            borderRadius: BorderRadius.circular(16),
-                          ),
-                        ),
-                      ),
-                    ),
-                ],
-              );
-            },
+    final brandsAsync = ref.watch(brandsProvider);
+    final filterAsync = f == 'All' ? null : ref.watch(lensOptionsProvider(f));
+
+    return brandsAsync.when(
+      loading: skeleton,
+      error: (e, st) => buildGrid(localBrands(), useLocalFallback: true),
+      data: (list) {
+        final rawList = list.isEmpty ? localBrands() : list;
+        if (filterAsync == null) {
+          return buildGrid(rawList, useLocalFallback: list.isEmpty);
+        }
+        return filterAsync.when(
+          loading: skeleton,
+          error: (e, st) => buildGrid(rawList, useLocalFallback: true),
+          data: (res) => buildGrid(
+            rawList,
+            apiFilterCounts: _brandCountsFromCatalog(res),
           ),
         );
+      },
+    );
   }
 }
 
 class _BrandCard extends StatelessWidget {
   final AppState s;
   final BrandItem item;
-  const _BrandCard({required this.s, required this.item});
+  final int? dynamicCount;
+  final bool useLocalFallback;
+  const _BrandCard({
+    required this.s,
+    required this.item,
+    this.dynamicCount,
+    this.useLocalFallback = false,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -292,7 +356,12 @@ class _BrandCard extends StatelessWidget {
     }
 
     String countLabel;
-    if (ps.isNotEmpty) {
+    if (dynamicCount != null) {
+      countLabel = '$dynamicCount ${s.bfilter == 'All' ? (dynamicCount == 1 ? 'lens' : 'lenses') : typeName[s.bfilter]}';
+    } else if (!useLocalFallback && item.productCount != null) {
+      final n = item.productCount!;
+      countLabel = '$n product${n == 1 ? '' : 's'}';
+    } else if (ps.isNotEmpty) {
       final count = ps.where((p) => s.bfilter == 'All' || p.ptype == s.bfilter).length;
       countLabel = '$count ${s.bfilter == 'All' ? 'lenses' : typeName[s.bfilter]}';
     } else {
@@ -452,32 +521,80 @@ class BrandHero extends StatelessWidget {
 }
 
 ScreenView brandScreen(BuildContext context, AppState s) {
-  final c = context.c;
   final b = s.brand ?? s.brands.first;
-  final im = brandImage[b];
   // what the API sent for this brand (the card that was tapped); null when opened some other way
   final info = s.brandInfo != null && s.brandInfo!.key == b ? s.brandInfo : null;
-  final ps = brandProducts(b, s.catalog);
-  final types = ['All', ...LensType.all.where((t) => ps.any((p) => p.ptype == t))];
-  final tab = types.contains(s.btab) ? s.btab : 'All';
-  final show = ps.where((p) => tab == 'All' || p.ptype == tab).toList();
   return ScreenView([
-    Bleed(
-      child: BrandHero(
-        image: im,
-        imageUrl: info?.picture,
-        lensFor: ps.isNotEmpty ? ps.first : null,
-        title: info?.name?.trim().isNotEmpty == true ? info!.name!.trim() : bname(b),
-        sub: info != null
-            ? '${[
-                info.description,
-                brandLine[b]
-              ].whereType<String>().where((x) => x.trim().isNotEmpty).toSet().join(' · ')} · ${info.productCount ?? ps.length} product${(info.productCount ?? ps.length) == 1 ? '' : 's'}'
-            : '${brandLine[b] ?? ''} · ${ps.length} product${ps.length == 1 ? '' : 's'}',
-        onBack: s.back,
+    Bleed(child: ApiBrandScreenView(s: s, brandKey: b, info: info)),
+  ]);
+}
+
+class ApiBrandScreenView extends ConsumerStatefulWidget {
+  final AppState s;
+  final String brandKey;
+  final BrandItem? info;
+  const ApiBrandScreenView({super.key, required this.s, required this.brandKey, this.info});
+
+  @override
+  ConsumerState<ApiBrandScreenView> createState() => _ApiBrandScreenViewState();
+}
+
+class _ApiBrandScreenViewState extends ConsumerState<ApiBrandScreenView> {
+  bool _loadedOnce = false;
+
+  String _cardTitle(Product p) {
+    if (p.apiId != null && p.name.trim().isNotEmpty) return p.name.trim();
+    return widget.brandKey == 'KOPPERX' ? shortName(p) : '${coatShort(p)} ${p.index}${p.variant.isNotEmpty ? ' · ${p.variant}' : ''}';
+  }
+
+  Widget _buildFullScreenLoader(BuildContext context) {
+    return SizedBox(
+      height: MediaQuery.of(context).size.height * 0.78,
+      child: Stack(
+        children: [
+          Positioned(
+            top: 10,
+            left: 14,
+            child: Semantics(
+              button: true,
+              label: 'Back',
+              child: GestureDetector(
+                onTap: widget.s.back,
+                child: const ArrowCircle(size: 36, icon: Ic.back),
+              ),
+            ),
+          ),
+          const Center(child: LoaderLens(size: 96)),
+        ],
       ),
-    ),
-    Padding(
+    );
+  }
+
+  Widget _buildHero(BuildContext context, int count, List<Product> ps) {
+    final b = widget.brandKey;
+    final info = widget.info;
+    final displayName = info?.name?.trim().isNotEmpty == true ? info!.name!.trim() : bname(b);
+
+    return BrandHero(
+      image: brandImage[b],
+      imageUrl: info?.picture,
+      lensFor: ps.isNotEmpty ? ps.first : null,
+      title: displayName,
+      sub: info != null
+          ? '${[
+              info.description,
+              brandLine[b],
+            ].whereType<String>().where((x) => x.trim().isNotEmpty).toSet().join(' · ')} · $count product${count == 1 ? '' : 's'}'
+          : '${brandLine[b] ?? ''} · $count product${count == 1 ? '' : 's'}',
+      onBack: widget.s.back,
+    );
+  }
+
+  Widget _buildTabBar(BuildContext context, List<Product> allProducts, List<String> types, String tab) {
+    final c = context.c;
+    int countFor(String t) => t == 'All' ? allProducts.length : allProducts.where((p) => p.ptype == t).length;
+
+    return Padding(
       padding: const EdgeInsets.symmetric(vertical: 12),
       child: DecoratedBox(
         decoration: BoxDecoration(
@@ -489,14 +606,14 @@ ScreenView brandScreen(BuildContext context, AppState s) {
           children: [
             for (final t in types)
               GestureDetector(
-                onTap: () => s.setBrandTab(t),
+                onTap: () => widget.s.setBrandTab(t),
                 child: Container(
                   padding: const EdgeInsets.symmetric(vertical: 10),
                   decoration: BoxDecoration(
                     border: Border(bottom: BorderSide(color: tab == t ? c.ink : Colors.transparent, width: 2)),
                   ),
                   child: Text(
-                    t == 'All' ? 'All lenses' : typeName[t]!,
+                    '${t == 'All' ? 'All lenses' : typeName[t]!} (${countFor(t)})',
                     style: TextStyle(fontSize: 13, color: tab == t ? c.ink : c.ink2, fontWeight: tab == t ? FontWeight.w600 : FontWeight.w400),
                   ),
                 ),
@@ -504,12 +621,149 @@ ScreenView brandScreen(BuildContext context, AppState s) {
           ],
         ),
       ),
-    ),
-    if (show.isEmpty) const Muted('No lenses to order for this brand yet.', margin: EdgeInsets.only(top: 14)),
-    Gap([
-      for (final p in show) BrandProductCard(p, b == 'KOPPERX' ? shortName(p) : '${coatShort(p)} ${p.index}${p.variant.isNotEmpty ? ' · ${p.variant}' : ''}'),
-    ]),
-  ]);
+    );
+  }
+
+  Widget _buildLoadedPage(
+    BuildContext context, {
+    required int heroCount,
+    required List<Product> allProducts,
+    required List<Product> show,
+    required List<String> types,
+    required String tab,
+    bool listLoading = false,
+  }) {
+    final c = context.c;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _buildHero(context, heroCount, allProducts),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 18),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              _buildTabBar(context, allProducts, types, tab),
+              if (listLoading)
+                const Padding(
+                  padding: EdgeInsets.symmetric(vertical: 48),
+                  child: Center(child: LoaderLens(size: 84)),
+                )
+              else if (show.isEmpty)
+                const Muted('No lenses to order for this brand yet.', margin: EdgeInsets.only(top: 14))
+              else ...[
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: Text(
+                    '${show.length} ${tab == 'All' ? (show.length == 1 ? 'lens' : 'lenses') : '${typeName[tab]!.toLowerCase()} ${show.length == 1 ? 'lens' : 'lenses'}'}',
+                    style: AppText.small(c),
+                  ),
+                ),
+                Gap([
+                  for (final p in show) BrandProductCard(p, _cardTitle(p)),
+                ]),
+              ],
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = widget.s;
+    final b = widget.brandKey;
+    final info = widget.info;
+    final displayName = info?.name?.trim().isNotEmpty == true ? info!.name!.trim() : bname(b);
+    final allQuery = (brandKey: b, brandName: displayName, appLensType: 'All');
+    final allAsync = ref.watch(brandCatalogProvider(allQuery));
+
+    return allAsync.when(
+      loading: () => _buildFullScreenLoader(context),
+      error: (_, __) {
+        _loadedOnce = true;
+        final ps = brandProducts(b, s.catalog);
+        final types = ['All', ...LensType.all.where((t) => ps.any((p) => p.ptype == t))];
+        final tab = types.contains(s.btab) ? s.btab : 'All';
+        final show = ps.where((p) => tab == 'All' || p.ptype == tab).toList();
+        return _buildLoadedPage(
+          context,
+          heroCount: info?.productCount ?? ps.length,
+          allProducts: ps,
+          show: show,
+          types: types,
+          tab: tab,
+        );
+      },
+      data: (allRes) {
+        final allItems = allRes.data?.list ?? const <catalog_res.ListElement>[];
+        final allProducts = [
+          for (final el in allItems) s.registerApiProduct(el, fallbackLensType: LensType.sv),
+        ];
+        final types = ['All', ...LensType.all.where((t) => allProducts.any((p) => p.ptype == t))];
+        final tab = types.contains(s.btab) ? s.btab : 'All';
+        final heroCount = info?.productCount ?? allRes.data?.total ?? allProducts.length;
+
+        if (tab == 'All') {
+          _loadedOnce = true;
+          return _buildLoadedPage(
+            context,
+            heroCount: heroCount,
+            allProducts: allProducts,
+            show: allProducts,
+            types: types,
+            tab: tab,
+          );
+        }
+
+        final tabQuery = (brandKey: b, brandName: displayName, appLensType: tab);
+        final tabAsync = ref.watch(brandCatalogProvider(tabQuery));
+
+        return tabAsync.when(
+          loading: () {
+            if (!_loadedOnce) return _buildFullScreenLoader(context);
+            return _buildLoadedPage(
+              context,
+              heroCount: heroCount,
+              allProducts: allProducts,
+              show: const [],
+              types: types,
+              tab: tab,
+              listLoading: true,
+            );
+          },
+          error: (_, __) {
+            _loadedOnce = true;
+            final filtered = allProducts.where((p) => p.ptype == tab).toList();
+            return _buildLoadedPage(
+              context,
+              heroCount: heroCount,
+              allProducts: allProducts,
+              show: filtered,
+              types: types,
+              tab: tab,
+            );
+          },
+          data: (tabRes) {
+            _loadedOnce = true;
+            final tabItems = tabRes.data?.list ?? const <catalog_res.ListElement>[];
+            final tabProducts = tabItems.isNotEmpty
+                ? [for (final el in tabItems) s.registerApiProduct(el, fallbackLensType: tab)]
+                : allProducts.where((p) => p.ptype == tab).toList();
+            return _buildLoadedPage(
+              context,
+              heroCount: heroCount,
+              allProducts: allProducts,
+              show: tabProducts,
+              types: types,
+              tab: tab,
+            );
+          },
+        );
+      },
+    );
+  }
 }
 
 // ---------------------------------------------------------------- search

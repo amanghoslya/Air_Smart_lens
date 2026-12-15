@@ -29,12 +29,6 @@ Dio createDio() {
           }
           if (token == null || token.trim().isEmpty) {
             try {
-              final box = await Hive.openBox('userdata');
-              token = box.get('token')?.toString();
-            } catch (_) {}
-          }
-          if (token == null || token.trim().isEmpty) {
-            try {
               final prefs = await SharedPreferences.getInstance();
               token = prefs.getString('asl.token');
             } catch (_) {}
