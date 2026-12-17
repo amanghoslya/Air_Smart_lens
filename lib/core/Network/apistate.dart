@@ -1,8 +1,15 @@
 import 'package:air_smart_lens/core/Data/BodyModel/GenrateLensQrCodeBodyModel.dart';
 import 'package:air_smart_lens/core/Data/BodyModel/ProfileUpdateBodyModel.dart';
 import 'package:air_smart_lens/core/Data/BodyModel/SearchPowerBodyModel.dart';
+import 'package:air_smart_lens/core/Data/BodyModel/AddToCartBodyModel.dart';
+import 'package:air_smart_lens/core/Data/BodyModel/CheckoutBodyModel.dart';
+import 'package:air_smart_lens/core/Data/BodyModel/WishlistProductBodyModel.dart';
 import 'package:air_smart_lens/core/Data/BodyModel/StockDecisionBodyModel.dart';
 import 'package:air_smart_lens/core/Data/BodyModel/catalogBodyModel.dart';
+import 'package:air_smart_lens/core/Data/BodyModel/SubCustomerCreateBodyModel.dart';
+import 'package:air_smart_lens/core/Data/BodyModel/SubCustomerUpdateBodyModel.dart';
+import 'package:air_smart_lens/core/Data/responseModel/SubCustomerSaveResModel.dart';
+import 'package:air_smart_lens/core/Data/responseModel/SubCustomersResModel.dart';
 import 'package:air_smart_lens/core/Data/responseModel/GenrateLensQrCodeResModel.dart';
 import 'package:air_smart_lens/core/Data/responseModel/InvoicesFetchedDetailsResModel.dart';
 import 'package:air_smart_lens/core/Data/responseModel/InvoicesFetchedListResModel.dart';
@@ -16,6 +23,9 @@ import 'package:air_smart_lens/core/Data/responseModel/OrderListResModel.dart';
 import 'package:air_smart_lens/core/Data/responseModel/ProfileUpdateResModel.dart';
 import 'package:air_smart_lens/core/Data/responseModel/TransactionsResModel.dart';
 import 'package:air_smart_lens/core/Data/responseModel/SearchPowerResModel.dart';
+import 'package:air_smart_lens/core/Data/responseModel/AddToCartResModel.dart';
+import 'package:air_smart_lens/core/Data/responseModel/CheckoutResModel.dart';
+import 'package:air_smart_lens/core/Data/responseModel/WishlistUpdateResModel.dart';
 import 'package:air_smart_lens/core/Data/responseModel/StockDecisionResModel.dart';
 import 'package:air_smart_lens/core/Data/responseModel/catalogResModel.dart';
 import 'package:air_smart_lens/core/Data/responseModel/productDetailsResModel.dart' hide Data;
@@ -26,12 +36,12 @@ import 'package:retrofit/retrofit.dart';
 import 'package:air_smart_lens/core/Data/BodyModel/sendOtpBodyModel.dart';
 import 'package:air_smart_lens/core/Data/BodyModel/verifyOtpBodyModel.dart';
 import 'package:air_smart_lens/core/Data/responseModel/brandsResModel.dart';
+import 'package:air_smart_lens/core/Data/responseModel/creditHistoryResModel.dart';
 import 'package:air_smart_lens/core/Data/responseModel/getProfileResModel.dart';
+import 'package:air_smart_lens/core/Data/responseModel/mediaResModel.dart';
 import 'package:air_smart_lens/core/Data/responseModel/verifyOtpResModel.dart';
 import 'package:air_smart_lens/core/Data/responseModel/WishlistFetchedResModel.dart' hide Data;
-
 import '../Data/responseModel/sendOtpResModel.dart';
-
 part 'apistate.g.dart';
 
 @RestApi(baseUrl: 'https://opticale-backend.onrender.com/api/v1')
@@ -58,6 +68,14 @@ abstract class ApiState {
 
   @POST("/customer/search/power")
   Future<SearchPowerResModel> searchPower(@Body() SearchPowerBodyModel body);
+
+  /// A lens tapped in the parcel product list, with the power saved on Continue (product_id is required).
+  @POST("/customer/order/add-to-cart")
+  Future<AddToCartResModel> addToCart(@Body() AddToCartBodyModel body);
+
+  /// Places the server's cart (filled by add-to-cart) as one order.
+  @POST('/customer/order/checkout')
+  Future<CheckoutResModel> checkout(@Body() CheckoutBodyModel body);
 
   @GET("/customer/orders?page=1&limit=20&status=ALL")
   Future<OrderListResModel> orderList();
@@ -119,4 +137,43 @@ abstract class ApiState {
 
   @GET('/customer/wishlist')
   Future<WishlistFetchedResModel> getWishlist();
+
+  /// Saves a lens to Favorites.
+  @POST('/customer/wishlist/add')
+  Future<WishlistUpdateResModel> addToWishlist(@Body() WishlistProductBodyModel body);
+
+  /// Takes a lens out of Favorites.
+  @POST('/customer/wishlist/remove')
+  Future<WishlistUpdateResModel> removeFromWishlist(@Body() WishlistProductBodyModel body);
+
+  /// Marketing posters and videos. Leave [type] null for both.
+  @GET('/customer/media')
+  Future<MediaResModel> getMedia(
+    @Query('type') String? type,
+    @Query('page') int page,
+    @Query('limit') int limit,
+  );
+
+  /// The ledger: bills (DEBIT) and payments / released credit (CREDIT). Leave [type] null for both.
+  @GET('/customer/credit-history')
+  Future<CreditHistoryResModel> getCreditHistory(
+    @Query('pageNo') int pageNo,
+    @Query('size') int size,
+    @Query('type') String? type,
+  );
+
+  /// The owner's staff logins.
+  @GET('/customer/sub-customers')
+  Future<SubCustomersResModel> getSubCustomers();
+
+  /// Adds a staff login (name, phone and the four permissions; no password).
+  @POST('/customer/sub-customers')
+  Future<SubCustomerSaveResModel> createSubCustomer(@Body() SubCustomerCreateBodyModel body);
+
+  /// Saves a staff login's name, phone, active flag and permissions.
+  @PUT('/customer/sub-customers/{id}')
+  Future<SubCustomerSaveResModel> updateSubCustomer(
+    @Path('id') String id,
+    @Body() SubCustomerUpdateBodyModel body,
+  );
 }

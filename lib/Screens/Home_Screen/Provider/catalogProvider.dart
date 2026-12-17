@@ -358,6 +358,8 @@ final lensOptionsProvider = FutureProvider.autoDispose.family<CatalogResModel, S
 
   var lensTypes = ref.read(catalogProvider).lensTypes;
   if (lensTypes.isEmpty) {
+    // Load the catalog after this provider's build: Riverpod forbids changing another provider during it.
+    await Future<void>.value();
     await ref.read(catalogProvider.notifier).getCatalogData();
     lensTypes = ref.read(catalogProvider).lensTypes;
   }
@@ -404,6 +406,8 @@ final filteredLensCatalogProvider = FutureProvider.autoDispose.family<CatalogRes
 
   var lensTypes = ref.read(catalogProvider).lensTypes;
   if (lensTypes.isEmpty) {
+    // Load the catalog after this provider's build: Riverpod forbids changing another provider during it.
+    await Future<void>.value();
     await ref.read(catalogProvider.notifier).getCatalogData();
     lensTypes = ref.read(catalogProvider).lensTypes;
   }

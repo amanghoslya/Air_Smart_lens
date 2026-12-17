@@ -1,11 +1,17 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../Screens/Browse_Screen/Provider/creditHistoryProvider.dart';
+import '../../Screens/Browse_Screen/Provider/subCustomersProvider.dart';
+import '../../core/AuthService/AuthServiceProvider.dart';
+import '../../core/Data/responseModel/SubCustomersResModel.dart';
+import '../../core/Data/responseModel/creditHistoryResModel.dart';
 import '../../core/brands.dart';
 import '../../core/format.dart';
 import '../../state/app_state.dart';
 import '../art.dart';
 import '../icons.dart';
+import '../lens3d.dart' show LoaderLens;
 import '../sheets.dart';
 import '../shell.dart';
 import '../theme.dart';
@@ -260,82 +266,205 @@ ScreenView priceListScreen(BuildContext context, AppState s) {
 
 // ---------------------------------------------------------------- money
 
-ScreenView ledgerScreen(BuildContext context, AppState s) {
-  final c = context.c;
-  var bal = s.content.openingBalance;
-  final rows = <(String, String, bool, int, int, int)>[];
-  for (final r in s.content.ledger) {
-    if (r.text != 'Opening balance') bal += r.debit - r.credit;
-    rows.add((r.date, r.text, r.isInvoice, r.debit, r.credit, bal));
+/// Ledger: the live statement from GET /customer/credit-history.
+ScreenView ledgerScreen(BuildContext context, AppState s) => ScreenView([LedgerView(s: s)]);
+
+class LedgerView extends ConsumerStatefulWidget {
+  final AppState s;
+  const LedgerView({super.key, required this.s});
+
+  @override
+  ConsumerState<LedgerView> createState() => _LedgerViewState();
+}
+
+class _LedgerViewState extends ConsumerState<LedgerView> {
+  ScrollPosition? _pos;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final p = Scrollable.maybeOf(context)?.position;
+    if (_pos != p) {
+      _pos?.removeListener(_onScroll);
+      _pos = p;
+      _pos?.addListener(_onScroll);
+    }
   }
-  return ScreenView([
-    Hd('Ledger', right: LinkBtn('PDF', onTap: () => s.info('PDF downloads here'))),
-    Padding(
-      padding: const EdgeInsets.only(bottom: 12),
-      child: Seg(
-        items: const [('sep', 'Sep–Oct'), ('year', 'This year'), ('custom', 'Custom')],
-        value: 'sep',
-        onTap: (v) {
-          if (v != 'sep') s.info('Date filter opens here');
-        },
-      ),
-    ),
-    CardBox(
-      margin: const EdgeInsets.only(bottom: 12),
-      padding: const EdgeInsets.all(16),
-      child: Tots([TotRow('Opening balance', money(s.content.openingBalance)), TotRow('Closing balance (you owe)', money(bal))]),
-    ),
-    Gap([
-      for (final r in rows.skip(1).toList().reversed)
-        CardBox(
-          radius: 14,
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      r.$2,
-                      style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: c.ink),
-                    ),
-                    const SizedBox(height: 2),
-                    Wrap(
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      children: [
-                        Text('${r.$1} 2026', style: TextStyle(fontSize: 11.5, color: c.ink2)),
-                        if (r.$3) ...[
-                          Text(' · ', style: TextStyle(fontSize: 11.5, color: c.ink2)),
-                          LinkBtn('PDF', size: 11.5, onTap: () => s.info('PDF downloads here')),
-                        ],
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(width: 12),
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.end,
+
+  @override
+  void dispose() {
+    _pos?.removeListener(_onScroll);
+    super.dispose();
+  }
+
+  void _onScroll() {
+    final p = _pos;
+    if (p != null && p.pixels >= p.maxScrollExtent - 200) {
+      ref.read(creditHistoryProvider.notifier).loadMore();
+    }
+  }
+
+  /// Rupees with paise when there are any: ₹37,078.50, ₹252.
+  static String _rs(num n) {
+    final neg = n < 0;
+    final p = (n.abs() * 100).round();
+    final f = p % 100;
+    return '${neg ? '−' : ''}₹${indianGroup(p ~/ 100)}${f == 0 ? '' : '.${f.toString().padLeft(2, '0')}'}';
+  }
+
+  static const _mon = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+  /// 23 Nov 2026 · 4:56 pm
+  static String _when(DateTime? d) {
+    if (d == null) return '';
+    final h = d.hour % 12 == 0 ? 12 : d.hour % 12;
+    return '${d.day} ${_mon[d.month - 1]} ${d.year} · $h:${d.minute.toString().padLeft(2, '0')} ${d.hour < 12 ? 'am' : 'pm'}';
+  }
+
+  static (String, String)? _status(String? st) {
+    final v = (st ?? '').trim().toUpperCase();
+    if (v.isEmpty) return null;
+    final kind = switch (v) {
+      'CANCELLED' || 'REJECTED' => 'bad',
+      'DELIVERED' || 'COMPLETED' || 'DISPATCHED' => 'good',
+      'AWAITING_STOCK' || 'PENDING' => 'warn',
+      _ => 'n',
+    };
+    return (titlecase(v.replaceAll('_', ' ')), kind);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.c;
+    final st = ref.watch(creditHistoryProvider);
+    final n = ref.read(creditHistoryProvider.notifier);
+    final sum = st.summary;
+    final limit = sum?.totalLimit ?? widget.s.cust.limit;
+    final owed = sum?.outstanding ?? widget.s.cust.outstanding;
+    final avail = sum?.currentBalance ?? (limit - owed);
+
+    Widget entry(CreditHistoryItem r) {
+      final debit = r.isDebit;
+      final pill = _status(r.order?.status);
+      final refNo = (r.referenceNumber ?? r.order?.orderNumber ?? '').trim();
+      return CardBox(
+        radius: 14,
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    r.$4 != 0 ? '+ ${money(r.$4)}' : '− ${money(r.$5)}',
-                    style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: r.$4 != 0 ? c.ink : c.good, fontFeatures: kTabular),
+                    (r.title ?? '').trim().isNotEmpty ? r.title!.trim() : (debit ? 'Bill' : 'Credit'),
+                    style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: c.ink),
                   ),
                   const SizedBox(height: 2),
                   Text(
-                    'Bal ${money(r.$6)}',
+                    [if (refNo.isNotEmpty) refNo, _when(r.date)].where((x) => x.isNotEmpty).join(' · '),
+                    style: TextStyle(fontSize: 11.5, color: c.ink2),
+                  ),
+                  if (pill != null) ...[
+                    const SizedBox(height: 6),
+                    Pill(pill.$1, kind: pill.$2),
+                  ],
+                ],
+              ),
+            ),
+            const SizedBox(width: 12),
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                Text(
+                  '${debit ? '+' : '−'} ${_rs(r.amount ?? 0)}',
+                  style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: debit ? c.ink : c.good, fontFeatures: kTabular),
+                ),
+                if (r.outstanding != null) ...[
+                  const SizedBox(height: 2),
+                  Text(
+                    'Owed ${_rs(r.outstanding!)}',
                     style: TextStyle(fontSize: 11.5, color: c.ink2, fontFeatures: kTabular),
                   ),
                 ],
-              ),
-            ],
+              ],
+            ),
+          ],
+        ),
+      );
+    }
+
+    final Widget body;
+    if (st.isLoading && st.items.isEmpty) {
+      body = const Padding(
+        padding: EdgeInsets.symmetric(vertical: 48),
+        child: Center(child: LoaderLens(size: 90)),
+      );
+    } else if (st.error != null && st.items.isEmpty) {
+      body = NoteBox(
+        kind: 'bad',
+        margin: EdgeInsets.zero,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(st.error!),
+            const SizedBox(height: 10),
+            SBtn('Try again', onTap: n.load),
+          ],
+        ),
+      );
+    } else if (st.items.isEmpty) {
+      body = Muted(
+        switch (st.type) {
+          'DEBIT' => 'No bills yet.',
+          'CREDIT' => 'No payments or credits yet.',
+          _ => 'No entries yet.',
+        },
+        margin: const EdgeInsets.only(top: 24),
+        align: TextAlign.center,
+      );
+    } else {
+      body = Gap([
+        for (final r in st.items) entry(r),
+        if (st.isLoadMore)
+          const Padding(
+            padding: EdgeInsets.symmetric(vertical: 12),
+            child: Center(child: SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2))),
+          )
+        else if (st.hasNextPage)
+          Center(child: SBtn('Load more', onTap: n.loadMore))
+        else if (st.error != null)
+          NoteBox.text(st.error!, kind: 'bad', margin: EdgeInsets.zero),
+      ]);
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const Hd('Ledger'),
+        CardBox(
+          margin: const EdgeInsets.only(bottom: 12),
+          padding: const EdgeInsets.all(16),
+          child: Tots([
+            TotRow('Credit limit', _rs(limit)),
+            TotRow('Outstanding (you owe)', _rs(owed)),
+            TotRow('Available', _rs(avail), valueColor: c.good),
+          ]),
+        ),
+        Padding(
+          padding: const EdgeInsets.only(bottom: 12),
+          child: Seg(
+            items: const [('ALL', 'All'), ('DEBIT', 'Bills'), ('CREDIT', 'Credits')],
+            value: st.type ?? 'ALL',
+            onTap: (v) => n.setType(v == 'ALL' ? null : v),
           ),
         ),
-    ]),
-    const Muted('From the accounts system, updated daily. + bills, − payments and credit notes.', margin: EdgeInsets.only(top: 10)),
-  ]);
+        body,
+        const Muted('+ bills raise what you owe. − payments and cancelled orders release credit.', margin: EdgeInsets.only(top: 10)),
+      ],
+    );
+  }
 }
 
 
@@ -526,58 +655,154 @@ ScreenView analysisScreen(BuildContext context, AppState s) {
 
 // ---------------------------------------------------------------- settings
 
-ScreenView staffLoginsScreen(BuildContext context, AppState s) {
-  final c = context.c;
-  const sw = ['Show prices', 'Show availability', 'Add to cart', 'Place order'];
-  return ScreenView([
-    const Hd('Staff logins'),
-    const Muted('Each login has its own mobile number and four switches. Vishal can set these too.', margin: EdgeInsets.only(bottom: 12)),
-    for (var i = 0; i < s.staffLogins.length; i++)
-      CardBox(
-        margin: const EdgeInsets.only(bottom: 10),
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          children: [
-            Row(
-              children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        s.staffLogins[i].name,
-                        style: TextStyle(fontWeight: FontWeight.w600, color: c.ink),
-                      ),
-                      Text(s.staffLogins[i].mobile, style: TextStyle(fontSize: 12, color: c.ink2)),
-                    ],
-                  ),
-                ),
-                Pill(s.staffLogins[i].switches[3] ? 'Can place orders' : 'Cannot place orders', kind: s.staffLogins[i].switches[3] ? 'good' : 'n'),
-              ],
-            ),
-            for (var j = 0; j < sw.length; j++)
-              TotRow(
-                sw[j],
-                '',
-                last: j == sw.length - 1,
-                labelWidget: Row(
+/// Staff logins: the live list from GET /customer/sub-customers.
+ScreenView staffLoginsScreen(BuildContext context, AppState s) => ScreenView([
+      const Hd('Staff logins'),
+      const Muted('Each login has its own mobile number and four switches. Vishal can set these too.', margin: EdgeInsets.only(bottom: 12)),
+      StaffLoginsView(s: s),
+    ]);
+
+class StaffLoginsView extends ConsumerStatefulWidget {
+  final AppState s;
+  const StaffLoginsView({super.key, required this.s});
+
+  @override
+  ConsumerState<StaffLoginsView> createState() => _StaffLoginsViewState();
+}
+
+class _StaffLoginsViewState extends ConsumerState<StaffLoginsView> {
+  static const _sw = ['Show prices', 'Show availability', 'Add to cart', 'Place order'];
+
+  /// Switches changed on this screen, by sub-customer id, ahead of the next fetch.
+  final Map<String, List<bool>> _local = {};
+
+  /// Sub-customers with a save in flight; their switches wait for it.
+  final Set<String> _busy = {};
+
+  Future<void> _toggle(SubCustomer sc, int j) async {
+    final id = sc.id ?? '';
+    if (id.isEmpty || _busy.contains(id)) return;
+    widget.s.sound.toggle();
+    final next = List<bool>.of(_local[id] ?? staffSwitches(sc.permissions));
+    next[j] = !next[j];
+    final before = _local[id];
+    setState(() {
+      _local[id] = next;
+      _busy.add(id);
+    });
+    try {
+      await updateSubCustomer(ref.read(authServiceProvider), sc, next);
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => before == null ? _local.remove(id) : _local[id] = before);
+      widget.s.toast(subCustomerErrorText(e, 'Could not save this change. Try again.'));
+    } finally {
+      if (mounted) setState(() => _busy.remove(id));
+    }
+  }
+
+  Future<void> _create(String name, String phone, List<bool> switches) async {
+    await createSubCustomer(ref.read(authServiceProvider), name: name, phone: phone, switches: switches);
+    if (!mounted) return;
+    widget.s.sound.add();
+    widget.s.toast('Staff login created for $name');
+    ref.invalidate(subCustomersProvider);
+  }
+
+  void _openAdd() => showAddStaffLoginDialog(
+        context,
+        widget.s,
+        onCreate: _create,
+        errorText: (e) => subCustomerErrorText(e, 'Could not create this staff login. Try again.'),
+      );
+
+  Widget _card(SubCustomer sc) {
+    final c = context.c;
+    final id = sc.id ?? '';
+    final on = _local[id] ?? staffSwitches(sc.permissions);
+    final busy = _busy.contains(id);
+    final name = (sc.name ?? '').trim().isNotEmpty ? sc.name!.trim() : 'Staff login';
+    final (pill, kind) = !sc.isActive
+        ? ('Inactive', 'bad')
+        : on[3]
+            ? ('Can place orders', 'good')
+            : ('Cannot place orders', 'n');
+    return CardBox(
+      margin: const EdgeInsets.only(bottom: 10),
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Expanded(
-                      child: Text(sw[j], style: TextStyle(fontSize: 13.5, color: c.ink)),
-                    ),
-                    Semantics(
-                      label: '${sw[j]} for ${s.staffLogins[i].name}',
-                      toggled: s.staffLogins[i].switches[j],
-                      child: Toggle(on: s.staffLogins[i].switches[j], onTap: () => s.toggleStaffSwitch(i, j)),
-                    ),
+                    Text(name, style: TextStyle(fontWeight: FontWeight.w600, color: c.ink)),
+                    Text(staffPhoneText(sc.phone), style: TextStyle(fontSize: 12, color: c.ink2)),
                   ],
                 ),
               ),
+              Pill(pill, kind: kind),
+            ],
+          ),
+          for (var j = 0; j < _sw.length; j++)
+            TotRow(
+              _sw[j],
+              '',
+              last: j == _sw.length - 1,
+              labelWidget: Row(
+                children: [
+                  Expanded(child: Text(_sw[j], style: TextStyle(fontSize: 13.5, color: c.ink))),
+                  Semantics(
+                    label: '${_sw[j]} for $name',
+                    toggled: on[j],
+                    child: Opacity(
+                      opacity: busy ? .6 : 1,
+                      child: Toggle(on: on[j], onTap: id.isEmpty || busy ? null : () => _toggle(sc, j)),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final list = ref.watch(subCustomersProvider);
+    final Widget body = list.when(
+      skipLoadingOnRefresh: true,
+      loading: () => const Padding(
+        padding: EdgeInsets.symmetric(vertical: 48),
+        child: Center(child: LoaderLens(size: 90)),
+      ),
+      error: (e, _) => NoteBox(
+        kind: 'bad',
+        margin: const EdgeInsets.only(bottom: 12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(subCustomerErrorText(e, 'Could not load staff logins.')),
+            const SizedBox(height: 10),
+            SBtn('Try again', onTap: () => ref.invalidate(subCustomersProvider)),
           ],
         ),
       ),
-    Row(children: [Btn('Add a staff login', ghost: true, onTap: () => s.info('Add name and mobile number, then set the four switches'))]),
-  ]);
+      data: (items) => items.isEmpty
+          ? const Muted('No staff logins yet. Add one below.', margin: EdgeInsets.only(bottom: 12))
+          : Column(children: [for (final sc in items) _card(sc)]),
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        body,
+        Row(children: [Btn('Add a staff login', ghost: true, onTap: _openAdd)]),
+      ],
+    );
+  }
 }
 
 ScreenView webLoginScreen(BuildContext context, AppState s) => ScreenView([

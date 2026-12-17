@@ -96,6 +96,7 @@ class Product {
   final String? imageUrl; // product_image / brand_image URL from API
   final bool? apiAvailable; // available flag from API
   final bool apiNa; // n_a_flag from API
+  final bool? apiWished; // is_wishlisted from API (in Favorites on the server)
   const Product({
     required this.id,
     required this.brand,
@@ -115,6 +116,7 @@ class Product {
     this.imageUrl,
     this.apiAvailable,
     this.apiNa = false,
+    this.apiWished,
   });
 
   factory Product.fromJson(Map<String, dynamic> j) => Product(

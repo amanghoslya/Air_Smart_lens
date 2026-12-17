@@ -4,6 +4,8 @@
 
 import 'dart:convert';
 
+import 'package:air_smart_lens/core/Utils/json_parse.dart';
+
 InvoicesFetchedListResModel invoicesFetchedListResModelFromJson(String str) => InvoicesFetchedListResModel.fromJson(json.decode(str));
 
 String invoicesFetchedListResModelToJson(InvoicesFetchedListResModel data) => json.encode(data.toJson());
@@ -22,10 +24,10 @@ class InvoicesFetchedListResModel {
     });
 
     factory InvoicesFetchedListResModel.fromJson(Map<String, dynamic> json) => InvoicesFetchedListResModel(
-        message: json["message"],
-        code: json["code"],
-        error: json["error"],
-        data: json["data"] == null ? null : Data.fromJson(json["data"]),
+        message: jsonString(json["message"]),
+        code: jsonInt(json["code"]),
+        error: jsonBool(json["error"]),
+        data: _readData(json["data"]),
     );
 
     Map<String, dynamic> toJson() => {
@@ -34,6 +36,13 @@ class InvoicesFetchedListResModel {
         "error": error,
         "data": data?.toJson(),
     };
+}
+
+/// `data` is normally `{list, total, ...}`; accept a bare list too.
+Data? _readData(dynamic v) {
+    if (v is List) return Data(list: jsonList(v, ListElement.fromJson));
+    final m = jsonMap(v);
+    return m == null ? null : Data.fromJson(m);
 }
 
 class Data {
@@ -54,12 +63,12 @@ class Data {
     });
 
     factory Data.fromJson(Map<String, dynamic> json) => Data(
-        list: json["list"] == null ? [] : List<ListElement>.from(json["list"]!.map((x) => ListElement.fromJson(x))),
-        total: json["total"],
-        page: json["page"],
-        limit: json["limit"],
-        totalPages: json["totalPages"],
-        summary: json["summary"] == null ? null : Summary.fromJson(json["summary"]),
+        list: jsonList(json["list"] ?? json["invoices"], ListElement.fromJson),
+        total: jsonInt(json["total"]),
+        page: jsonInt(json["page"]),
+        limit: jsonInt(json["limit"]),
+        totalPages: jsonInt(json["totalPages"]),
+        summary: jsonMap(json["summary"]) == null ? null : Summary.fromJson(jsonMap(json["summary"])!),
     );
 
     Map<String, dynamic> toJson() => {
@@ -90,13 +99,13 @@ class ListElement {
     PlacedBy? placedBy;
     List<Item>? items;
     int? pieces;
-    int? subtotal;
+    num? subtotal;
     int? gstRate;
-    int? gstAmount;
-    int? urgentSurcharge;
-    int? cartageCharge;
+    num? gstAmount;
+    num? urgentSurcharge;
+    num? cartageCharge;
     bool? isCartageFree;
-    int? totalAmount;
+    num? totalAmount;
 
     ListElement({
         this.id,
@@ -126,30 +135,30 @@ class ListElement {
     });
 
     factory ListElement.fromJson(Map<String, dynamic> json) => ListElement(
-        id: json["_id"],
-        invoiceNumber: json["invoice_number"],
-        orderId: json["order_id"],
-        orderNumber: json["order_number"],
-        date: json["date"],
-        status: json["status"],
-        statusLabel: json["status_label"],
-        orderType: json["order_type"],
-        isUrgent: json["is_urgent"],
-        dispatchedAt: json["dispatched_at"],
-        courier: json["courier"],
-        trackingNumber: json["tracking_number"],
-        billedBy: json["billed_by"],
-        billedTo: json["billed_to"] == null ? null : BilledTo.fromJson(json["billed_to"]),
-        placedBy: json["placed_by"] == null ? null : PlacedBy.fromJson(json["placed_by"]),
-        items: json["items"] == null ? [] : List<Item>.from(json["items"]!.map((x) => Item.fromJson(x))),
-        pieces: json["pieces"],
-        subtotal: json["subtotal"],
-        gstRate: json["gst_rate"],
-        gstAmount: json["gst_amount"],
-        urgentSurcharge: json["urgent_surcharge"],
-        cartageCharge: json["cartage_charge"],
-        isCartageFree: json["is_cartage_free"],
-        totalAmount: json["total_amount"],
+        id: jsonString(json["_id"] ?? json["id"]),
+        invoiceNumber: jsonString(json["invoice_number"]),
+        orderId: jsonId(json["order_id"]),
+        orderNumber: jsonString(json["order_number"]),
+        date: jsonEpoch(json["date"]),
+        status: jsonString(json["status"]),
+        statusLabel: jsonString(json["status_label"]),
+        orderType: jsonString(json["order_type"]),
+        isUrgent: jsonBool(json["is_urgent"]),
+        dispatchedAt: jsonEpoch(json["dispatched_at"]),
+        courier: jsonString(json["courier"]),
+        trackingNumber: jsonString(json["tracking_number"]),
+        billedBy: jsonString(json["billed_by"]),
+        billedTo: jsonMap(json["billed_to"]) == null ? null : BilledTo.fromJson(jsonMap(json["billed_to"])!),
+        placedBy: jsonMap(json["placed_by"]) == null ? null : PlacedBy.fromJson(jsonMap(json["placed_by"])!),
+        items: jsonList(json["items"], Item.fromJson),
+        pieces: jsonInt(json["pieces"]),
+        subtotal: jsonNum(json["subtotal"]),
+        gstRate: jsonInt(json["gst_rate"]),
+        gstAmount: jsonNum(json["gst_amount"]),
+        urgentSurcharge: jsonNum(json["urgent_surcharge"]),
+        cartageCharge: jsonNum(json["cartage_charge"]),
+        isCartageFree: jsonBool(json["is_cartage_free"]),
+        totalAmount: jsonNum(json["total_amount"]),
     );
 
     Map<String, dynamic> toJson() => {
@@ -198,12 +207,12 @@ class BilledTo {
     });
 
     factory BilledTo.fromJson(Map<String, dynamic> json) => BilledTo(
-        name: json["name"],
-        owner: json["owner"],
-        customerCode: json["customer_code"],
-        phone: json["phone"],
-        gstNo: json["gst_no"],
-        address: json["address"],
+        name: jsonString(json["name"]),
+        owner: jsonString(json["owner"]),
+        customerCode: jsonString(json["customer_code"]),
+        phone: jsonString(json["phone"]),
+        gstNo: jsonString(json["gst_no"]),
+        address: jsonString(json["address"]),
     );
 
     Map<String, dynamic> toJson() => {
@@ -228,12 +237,12 @@ class Item {
     double? sph;
     double? cyl;
     int? axis;
-    int? add;
+    double? add;
     String? unit;
     double? quantity;
     int? pieces;
-    int? rate;
-    int? amount;
+    num? rate;
+    num? amount;
 
     Item({
         this.productId,
@@ -256,23 +265,23 @@ class Item {
     });
 
     factory Item.fromJson(Map<String, dynamic> json) => Item(
-        productId: json["product_id"],
-        product: json["product"],
-        productCode: json["product_code"],
-        lensType: json["lens_type"],
-        index: json["index"]?.toDouble(),
-        coating: json["coating"],
-        brandImage: json["brand_image"],
-        power: json["power"],
-        sph: json["sph"]?.toDouble(),
-        cyl: json["cyl"]?.toDouble(),
-        axis: json["axis"],
-        add: json["add"],
-        unit: json["unit"],
-        quantity: json["quantity"]?.toDouble(),
-        pieces: json["pieces"],
-        rate: json["rate"],
-        amount: json["amount"],
+        productId: jsonId(json["product_id"]),
+        product: jsonString(json["product"]),
+        productCode: jsonString(json["product_code"]),
+        lensType: jsonString(json["lens_type"]),
+        index: jsonDouble(json["index"]),
+        coating: jsonString(json["coating"]),
+        brandImage: jsonString(json["brand_image"]),
+        power: jsonString(json["power"]),
+        sph: jsonDouble(json["sph"]),
+        cyl: jsonDouble(json["cyl"]),
+        axis: jsonInt(json["axis"]),
+        add: jsonDouble(json["add"]),
+        unit: jsonString(json["unit"]),
+        quantity: jsonDouble(json["quantity"]),
+        pieces: jsonInt(json["pieces"]),
+        rate: jsonNum(json["rate"]),
+        amount: jsonNum(json["amount"]),
     );
 
     Map<String, dynamic> toJson() => {
@@ -306,8 +315,8 @@ class PlacedBy {
     });
 
     factory PlacedBy.fromJson(Map<String, dynamic> json) => PlacedBy(
-        id: json["_id"],
-        name: json["name"],
+        id: jsonString(json["_id"] ?? json["id"]),
+        name: jsonString(json["name"]),
     );
 
     Map<String, dynamic> toJson() => {
@@ -318,9 +327,9 @@ class PlacedBy {
 
 class Summary {
     int? count;
-    int? subtotal;
-    int? gstAmount;
-    int? totalAmount;
+    num? subtotal;
+    num? gstAmount;
+    num? totalAmount;
 
     Summary({
         this.count,
@@ -330,10 +339,10 @@ class Summary {
     });
 
     factory Summary.fromJson(Map<String, dynamic> json) => Summary(
-        count: json["count"],
-        subtotal: json["subtotal"],
-        gstAmount: json["gst_amount"],
-        totalAmount: json["total_amount"],
+        count: jsonInt(json["count"]),
+        subtotal: jsonNum(json["subtotal"]),
+        gstAmount: jsonNum(json["gst_amount"]),
+        totalAmount: jsonNum(json["total_amount"]),
     );
 
     Map<String, dynamic> toJson() => {

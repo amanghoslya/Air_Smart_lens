@@ -196,6 +196,8 @@ const hindi = <String, String>{
   'Sales analysis': 'बिक्री विश्लेषण',
   'Posters': 'पोस्टर',
   'Videos': 'वीडियो',
+  'Video': 'वीडियो',
+  'Poster': 'पोस्टर',
   'Certificates': 'प्रमाणपत्र',
   'Staff logins': 'स्टाफ लॉगिन',
   'Web login': 'वेब लॉगिन',

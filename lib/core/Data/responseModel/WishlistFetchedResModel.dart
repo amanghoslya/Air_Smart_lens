@@ -70,14 +70,14 @@ class Product {
     double? minSph;
     double? maxSph;
     double? minCyl;
-    int? maxCyl;
+    double? maxCyl;
     bool? isActive;
     String? stockGrade;
     bool? isNegotiated;
     bool? priceOnRequest;
     bool? cityExclusive;
-    int? customerPrice;
-    int? pricePerPair;
+    num? customerPrice;
+    num? pricePerPair;
     bool? available;
     String? brandName;
     bool? isWishlisted;
@@ -117,20 +117,20 @@ class Product {
         base: json["base"],
         coating: json["coating"],
         lensType: json["lens_type"],
-        diameter: json["diameter"],
+        diameter: (json["diameter"] as num?)?.toInt(),
         productCode: json["product_code"],
         valueTier: json["value_tier"],
         minSph: json["min_sph"]?.toDouble(),
         maxSph: json["max_sph"]?.toDouble(),
         minCyl: json["min_cyl"]?.toDouble(),
-        maxCyl: json["max_cyl"],
+        maxCyl: json["max_cyl"]?.toDouble(),
         isActive: json["is_active"],
         stockGrade: json["stock_grade"],
         isNegotiated: json["is_negotiated"],
         priceOnRequest: json["price_on_request"],
         cityExclusive: json["city_exclusive"],
-        customerPrice: json["customer_price"],
-        pricePerPair: json["price_per_pair"],
+        customerPrice: json["customer_price"] as num?,
+        pricePerPair: json["price_per_pair"] as num?,
         available: json["available"],
         brandName: json["brand_name"],
         isWishlisted: json["is_wishlisted"],

@@ -1,10 +1,22 @@
 import 'dart:io';
 import 'dart:typed_data';
 import 'package:dio/dio.dart';
+import 'package:hive_flutter/hive_flutter.dart';
 import 'package:air_smart_lens/core/Data/BodyModel/GenrateLensQrCodeBodyModel.dart';
 import 'package:air_smart_lens/core/Data/BodyModel/ProfileUpdateBodyModel.dart';
 import 'package:air_smart_lens/core/Data/BodyModel/StockDecisionBodyModel.dart';
+import 'package:air_smart_lens/core/Data/BodyModel/SearchPowerBodyModel.dart';
+import 'package:air_smart_lens/core/Data/BodyModel/AddToCartBodyModel.dart';
+import 'package:air_smart_lens/core/Data/BodyModel/CheckoutBodyModel.dart';
+import 'package:air_smart_lens/core/Data/BodyModel/WishlistProductBodyModel.dart';
+import 'package:air_smart_lens/core/Data/BodyModel/SubCustomerCreateBodyModel.dart';
+import 'package:air_smart_lens/core/Data/BodyModel/SubCustomerUpdateBodyModel.dart';
+import 'package:air_smart_lens/core/Data/responseModel/SubCustomerSaveResModel.dart';
+import 'package:air_smart_lens/core/Data/responseModel/SubCustomersResModel.dart';
+import 'package:air_smart_lens/core/Data/responseModel/WishlistUpdateResModel.dart';
+import 'package:air_smart_lens/core/Data/responseModel/CheckoutResModel.dart';
 import 'package:air_smart_lens/core/Data/BodyModel/catalogBodyModel.dart';
+import 'package:air_smart_lens/core/Data/responseModel/SearchPowerResModel.dart' show SearchPowerResModel;
 import 'package:air_smart_lens/core/Data/BodyModel/sendOtpBodyModel.dart';
 import 'package:air_smart_lens/core/Data/BodyModel/verifyOtpBodyModel.dart';
 import 'package:air_smart_lens/core/Data/responseModel/GenrateLensQrCodeResModel.dart';
@@ -19,17 +31,20 @@ import 'package:air_smart_lens/core/Data/responseModel/OrderDetailsResModel.dart
 import 'package:air_smart_lens/core/Data/responseModel/OrderListResModel.dart';
 import 'package:air_smart_lens/core/Data/responseModel/ProfileUpdateResModel.dart';
 import 'package:air_smart_lens/core/Data/responseModel/TransactionsResModel.dart';
+import 'package:air_smart_lens/core/Data/responseModel/AddToCartResModel.dart';
+import 'package:air_smart_lens/core/Data/responseModel/WishlistFetchedResModel.dart' show WishlistFetchedResModel;
 import 'package:air_smart_lens/core/Data/responseModel/StockDecisionResModel.dart';
 import 'package:air_smart_lens/core/Data/responseModel/UploadImageResModel.dart';
 import 'package:air_smart_lens/core/Data/responseModel/brandsResModel.dart';
-import 'package:air_smart_lens/core/Data/responseModel/catalogResModel.dart';
-import 'package:air_smart_lens/core/Data/responseModel/getProfileResModel.dart' hide Platform;
+import 'package:air_smart_lens/core/Data/responseModel/catalogResModel.dart' hide LensType;
+import 'package:air_smart_lens/core/Data/responseModel/creditHistoryResModel.dart';
+import 'package:air_smart_lens/core/Data/responseModel/getProfileResModel.dart' hide Data, Platform;
+import 'package:air_smart_lens/core/Data/responseModel/mediaResModel.dart';
 import 'package:air_smart_lens/core/Data/responseModel/productDetailsResModel.dart';
 import 'package:air_smart_lens/core/Data/responseModel/rangesResModel.dart';
 import 'package:air_smart_lens/core/Data/responseModel/rangeProductsResModel.dart';
 import 'package:air_smart_lens/core/Data/responseModel/verifyOtpResModel.dart';
 import 'package:air_smart_lens/core/Network/apistate.dart';
-
 import '../Data/responseModel/sendOtpResModel.dart';
 import '../Utils/pretty.dio.dart';
 
@@ -394,5 +409,124 @@ class AuthService {
     } catch (e) {
       rethrow;
     }
+  }
+
+  /// POST /customer/search/power: the lenses that stock one eye's power.
+  /// [productId] is left out of the body when null (no lens chosen yet).
+  Future<SearchPowerResModel> searchPower({
+    required String customerId,
+    required double sph,
+    required double cyl,
+    String? productId,
+    num quantity = 1,
+    String unit = 'pair',
+    String orderType = 'parcel',
+  }) {
+    return api.searchPower(
+      SearchPowerBodyModel(
+        items: [
+          SearchPowerBodyItem(
+            productId: productId,
+            sph: sph,
+            cyl: cyl,
+            quantity: quantity,
+            unit: unit,
+          ),
+        ],
+        orderType: orderType,
+        customerId: customerId,
+      ),
+    );
+  }
+
+  /// POST /customer/order/add-to-cart: the powers of one lens. Every item needs its
+  /// `product_id`; [unit] counts every item's quantity unless the item sets its own.
+  Future<AddToCartResModel> addToCart({
+    required List<AddToCartBodyItem> items,
+    String unit = 'pair',
+    String orderType = 'parcel',
+  }) {
+    return api.addToCart(AddToCartBodyModel(orderType: orderType, unit: unit, items: items));
+  }
+
+  /// POST /customer/order/checkout: places what add-to-cart put in the server's cart.
+  /// [orderType] is 'parcel' or 'bulk'. The app has no payment, urgent delivery or courier
+  /// choice yet, so those go as credit, not urgent, Blue Dart.
+  Future<CheckoutResModel> checkoutOrder({
+    required String orderType,
+    String paymentMode = 'Credit',
+    bool isUrgentDelivery = false,
+    String deliveryPartner = 'Blue Dart',
+  }) {
+    return api.checkout(
+      CheckoutBodyModel(
+        orderType: orderType,
+        paymentMode: paymentMode,
+        isUrgentDelivery: isUrgentDelivery,
+        deliveryPartner: deliveryPartner,
+      ),
+    );
+  }
+
+  /// The logged-in customer's `_id`, for request bodies that need it. Fetched from
+  /// GET /customer/profile, then kept while the saved login token stays the same,
+  /// so a different account after logout fetches its own id.
+  String? _customerId;
+  String? _customerIdToken;
+  Future<String> getCustomerId() async {
+    final token = _savedToken();
+    final cached = _customerId;
+    if (cached != null && token == _customerIdToken) return cached;
+    final id = (await getProfileData()).data?.id?.trim() ?? '';
+    if (id.isEmpty) throw Exception('Could not read your customer account. Log in again.');
+    _customerIdToken = token;
+    return _customerId = id;
+  }
+
+  String? _savedToken() {
+    try {
+      if (Hive.isBoxOpen('userdata')) return Hive.box('userdata').get('token')?.toString();
+    } catch (_) {}
+    return null;
+  }
+
+  /// GET /customer/media: marketing posters and videos (both when [type] is null).
+  Future<MediaResModel> getMediaData({String? type, int page = 1, int limit = 20}) {
+    return api.getMedia(type, page, limit);
+  }
+
+  /// GET /customer/credit-history: the ledger. [type] is 'DEBIT', 'CREDIT', or null for both.
+  Future<CreditHistoryResModel> getCreditHistory({int pageNo = 1, int size = 20, String? type}) {
+    return api.getCreditHistory(pageNo, size, type);
+  }
+
+  /// GET /customer/wishlist: the lenses this customer saved to Favorites.
+  Future<WishlistFetchedResModel> getWishlistData() {
+    return api.getWishlist();
+  }
+
+  /// POST /customer/wishlist/add: saves the lens with this API `_id` to Favorites.
+  Future<WishlistUpdateResModel> addToWishlistData(String productId) {
+    return api.addToWishlist(WishlistProductBodyModel(productId: productId));
+  }
+
+  /// POST /customer/wishlist/remove: takes the lens with this API `_id` out of Favorites.
+  Future<WishlistUpdateResModel> removeFromWishlistData(String productId) {
+    return api.removeFromWishlist(WishlistProductBodyModel(productId: productId));
+  }
+
+  /// GET /customer/sub-customers: the owner's staff logins.
+  Future<SubCustomersResModel> getSubCustomersData() {
+    return api.getSubCustomers();
+  }
+
+  /// POST /customer/sub-customers: adds a staff login.
+  Future<SubCustomerSaveResModel> createSubCustomerData(SubCustomerCreateBodyModel body) {
+    return api.createSubCustomer(body);
+  }
+
+  /// PUT /customer/sub-customers/{id}: saves a staff login.
+  Future<SubCustomerSaveResModel> updateSubCustomerData(String id, SubCustomerUpdateBodyModel body) {
+    return api.updateSubCustomer(id, body);
   }
 }

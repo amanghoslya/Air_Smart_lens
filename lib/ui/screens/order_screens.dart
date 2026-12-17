@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../Screens/Home_Screen/Provider/OrderListProvider.dart';
+import '../../Screens/Home_Screen/Provider/checkoutProvider.dart';
 import '../../core/AuthService/AuthServiceProvider.dart';
 import '../../core/Data/responseModel/OrderListResModel.dart' hide Data;
 import 'order_detail_view_screen.dart';
@@ -587,7 +588,35 @@ ScreenView checkoutScreen(BuildContext context, AppState s) {
                 ? 'Your login can build the order but not place it. It is saved in the shop cart for the owner to place.'
                 : 'Your account orders through your distributor. This cart goes to them as a request.',
           ),
-  ], foot: Btn(Persona.all[s.persona]!.send, onTap: s.place));
+  ], foot: PlaceOrderBtn(s: s));
+}
+
+/// Checkout's button. The owner's order goes to POST /customer/order/checkout, which places what
+/// add-to-cart put in the server's cart; on success Order placed opens with the server's number.
+/// Staff and sub-customer (prototype personas from the debug menu) keep the simulated flow.
+class PlaceOrderBtn extends ConsumerWidget {
+  final AppState s;
+  const PlaceOrderBtn({super.key, required this.s});
+
+  Future<void> _place(WidgetRef ref) async {
+    if (s.persona != 'owner') {
+      s.place();
+      return;
+    }
+    if (s.loader != null) return; // already placing
+    s.showLoader('Placing your order', null);
+    try {
+      final number = await postCheckout(ref.read(authServiceProvider), orderType: s.checkoutGroup);
+      s.hideLoader();
+      s.finishPlaced(number: number);
+    } catch (e) {
+      s.hideLoader();
+      s.toast(checkoutErrorText(e));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) => Btn(Persona.all[s.persona]!.send, onTap: () => _place(ref));
 }
 
 // ---------------------------------------------------------------- placed

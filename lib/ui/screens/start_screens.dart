@@ -3,10 +3,13 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:air_smart_lens/Screens/Browse_Screen/Provider/wishlistProvider.dart';
 import 'package:air_smart_lens/Screens/Home_Screen/Provider/NotificationUnreadCountProvider.dart';
 import 'package:air_smart_lens/Screens/Home_Screen/Provider/brandsProvider.dart';
 import 'package:air_smart_lens/Screens/Home_Screen/Provider/catalogProvider.dart';
+import 'package:air_smart_lens/Screens/Home_Screen/Provider/mediaProvider.dart';
 import 'package:air_smart_lens/core/Data/responseModel/brandsResModel.dart';
+import 'package:air_smart_lens/core/Data/responseModel/mediaResModel.dart';
 
 import '../../core/brands.dart';
 import '../../core/models.dart';
@@ -15,9 +18,11 @@ import '../../state/app_state.dart';
 import '../art.dart';
 import '../icons.dart';
 import '../lens3d.dart' show LoaderLens;
+import '../media_popup.dart';
 import '../shell.dart';
 import '../theme.dart';
 import '../widgets.dart';
+import '../wishlist_heart.dart';
 
 export 'package:air_smart_lens/Screens/Welcome_Screen/welcome_screen.dart' show welcomeScreen, WelcomeScreen;
 export 'package:air_smart_lens/Screens/Login_Screen/login_screen.dart' show loginScreen, LoginScreen, LoginForm, LoginFooterButton;
@@ -98,13 +103,7 @@ ScreenView homeScreen(BuildContext context, AppState s) {
               );
             },
           ),
-          IconBtn(
-            Ic.heart,
-            label: 'Favorites',
-            filled: s.wish.length + s.wishR.length > 0,
-            count: s.wish.length + s.wishR.length,
-            onTap: () => s.go('wishlist'),
-          ),
+          FavoritesHeartBtn(s: s),
           Transform.translate(offset: const Offset(4, 0), child: const BagBtn()),
         ],
       ),
@@ -132,22 +131,69 @@ ScreenView homeScreen(BuildContext context, AppState s) {
     HeadRow(s.tr('Shop by brand'), right: LinkBtn(s.tr('See all'), onTap: () => s.go('brands'))),
     const Bleed(child: ApiBrandStrip()),
     HeadRow(s.tr('Posters and videos'), right: LinkBtn(s.tr('See all'), onTap: () => s.go('posters'))),
-    Strip(
-      gap: 10,
-      padding: const EdgeInsets.only(bottom: 4),
-      children: [
-        _PosterTile(width: 140, image: 'vishal1_face', title: 'Fitting a progressive', sub: 'Video · 2 min', video: true, onTap: () => s.go('videos')),
-        for (final p in shown)
-          _PosterTile(
-            width: (228 * imageAspect(p.$2, s.data.imageAspect)).roundToDouble().clamp(135.0, 175.0),
-            image: p.$2,
-            title: '${bname(p.$1)} poster',
-            sub: 'A3 · A4 · WhatsApp',
-            onTap: () => s.go('posters'),
-          ),
-      ],
+    // 21 Nov: posters and videos from GET /customer/media; the client's local cards if the call fails or is empty
+    ApiMediaStrip(
+      fallback: Strip(
+        gap: 10,
+        padding: const EdgeInsets.only(bottom: 4),
+        children: [
+          _PosterTile(width: 140, image: 'vishal1_face', title: 'Fitting a progressive', sub: 'Video · 2 min', video: true, onTap: () => s.go('videos')),
+          for (final p in shown)
+            _PosterTile(
+              width: (228 * imageAspect(p.$2, s.data.imageAspect)).roundToDouble().clamp(135.0, 175.0),
+              image: p.$2,
+              title: '${bname(p.$1)} poster',
+              sub: 'A3 · A4 · WhatsApp',
+              onTap: () => s.go('posters'),
+            ),
+        ],
+      ),
     ),
   ]);
+}
+
+/// Home's "Posters and videos" row from the API. A video shows its thumbnail with a play badge and
+/// plays in a popup; a poster shows its picture and opens full size in a popup.
+class ApiMediaStrip extends ConsumerWidget {
+  final Widget fallback;
+  const ApiMediaStrip({super.key, required this.fallback});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final s = AppScope.of(context);
+    final c = context.c;
+    return ref.watch(mediaProvider).when(
+          data: (list) => list.isEmpty
+              ? fallback
+              : Strip(
+                  gap: 10,
+                  padding: const EdgeInsets.only(bottom: 4),
+                  children: [
+                    for (final MediaItem m in list)
+                      _PosterTile(
+                        url: m.cover,
+                        title: (m.title ?? '').trim().isNotEmpty ? m.title!.trim() : s.tr(m.isVideo ? 'Video' : 'Poster'),
+                        sub: s.tr(m.isVideo ? 'Video' : 'Poster'),
+                        video: m.isVideo,
+                        onTap: () => m.isVideo ? showVideoPopup(context, m) : showPosterPopup(context, m),
+                      ),
+                  ],
+                ),
+          error: (e, st) => fallback,
+          loading: () => Strip(
+            gap: 10,
+            padding: const EdgeInsets.only(bottom: 4),
+            children: [
+              for (var i = 0; i < 4; i++)
+                Container(
+                  width: _PosterTile.cardWidth,
+                  height: _PosterTile.cardHeight,
+                  decoration: BoxDecoration(color: c.card2, borderRadius: BorderRadius.circular(14)),
+                ),
+            ],
+          ),
+        );
+  }
 }
 
 class _PosterTile extends StatelessWidget {
@@ -156,11 +202,13 @@ class _PosterTile extends StatelessWidget {
 
   final double width;
   final String image, title, sub;
+  final String? url; // picture from the API; when set it is used instead of the local [image]
   final bool video;
   final VoidCallback onTap;
   const _PosterTile({
     this.width = cardWidth,
-    required this.image,
+    this.image = '',
+    this.url,
     required this.title,
     required this.sub,
     required this.onTap,
@@ -185,12 +233,23 @@ class _PosterTile extends StatelessWidget {
           fit: StackFit.expand,
           children: [
             // Background image
-            BrandImg(
-              image,
-              fit: BoxFit.cover,
-              alignment: video ? Alignment.center : Alignment.topCenter,
-              semantic: video ? null : title,
-            ),
+            if (url != null && url!.trim().isNotEmpty)
+              Image.network(
+                url!.trim(),
+                fit: BoxFit.cover,
+                alignment: video ? Alignment.center : Alignment.topCenter,
+                semanticLabel: video ? null : title,
+                excludeFromSemantics: video,
+                loadingBuilder: (_, child, p) => p == null ? child : const SizedBox(),
+                errorBuilder: (_, __, ___) => const SizedBox(),
+              )
+            else
+              BrandImg(
+                image,
+                fit: BoxFit.cover,
+                alignment: video ? Alignment.center : Alignment.topCenter,
+                semantic: video ? null : title,
+              ),
 
             // Gradient overlay for contrast and text readability
             Positioned.fill(
@@ -284,6 +343,38 @@ class HeroItem {
 
 /// Home's brand cards, loaded from GET /customer/brands. The text over each picture is laid out exactly as before.
 /// While loading it shows grey cards; if the call fails it falls back to the client's local brand cards.
+/// Home's heart at the top right. Its number is what Favorites shows: lenses from
+/// GET /customer/wishlist (fetched every time Home opens), plus ranges and powers saved here.
+class FavoritesHeartBtn extends ConsumerStatefulWidget {
+  final AppState s;
+  const FavoritesHeartBtn({super.key, required this.s});
+
+  @override
+  ConsumerState<FavoritesHeartBtn> createState() => _FavoritesHeartBtnState();
+}
+
+class _FavoritesHeartBtnState extends ConsumerState<FavoritesHeartBtn> {
+  @override
+  void initState() {
+    super.initState();
+    refreshWishlistOnOpen(ref, this);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = widget.s;
+    final lenses = favLensCount(s, ref.watch(wishlistProvider).valueOrNull);
+    final count = lenses + s.favRanges.length + s.favPowers.length;
+    return IconBtn(
+      Ic.heart,
+      label: 'Favorites',
+      filled: count > 0,
+      count: count,
+      onTap: () => s.go('wishlist'),
+    );
+  }
+}
+
 class ApiHeroCarousel extends ConsumerWidget {
   final AppState s;
   const ApiHeroCarousel({super.key, required this.s});

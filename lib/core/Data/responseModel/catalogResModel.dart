@@ -234,6 +234,7 @@ class ListElement {
   bool? isNegotiated;
   String? pricingTier;
   bool? available;
+  bool? isWishlisted;
 
   ListElement({
     this.id,
@@ -285,6 +286,7 @@ class ListElement {
     this.isNegotiated,
     this.pricingTier,
     this.available,
+    this.isWishlisted,
   });
 
   factory ListElement.fromJson(Map<String, dynamic> json) => ListElement(
@@ -337,6 +339,7 @@ class ListElement {
         isNegotiated: json["is_negotiated"],
         pricingTier: json["pricing_tier"],
         available: json["available"],
+        isWishlisted: json["is_wishlisted"] is bool ? json["is_wishlisted"] as bool : null,
       );
 
   Map<String, dynamic> toJson() => {
@@ -389,6 +392,7 @@ class ListElement {
         "is_negotiated": isNegotiated,
         "pricing_tier": pricingTier,
         "available": available,
+        "is_wishlisted": isWishlisted,
       };
 }
 

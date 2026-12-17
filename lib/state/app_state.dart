@@ -312,6 +312,7 @@ class AppState extends ChangeNotifier {
       imageUrl: imgUrl,
       apiAvailable: el.available,
       apiNa: el.nAFlag == true,
+      apiWished: el.isWishlisted,
     );
 
     logic.extraProducts[pid] = product;
@@ -426,6 +427,7 @@ class AppState extends ChangeNotifier {
       imageUrl: imgUrl,
       apiAvailable: d.available ?? existing?.apiAvailable,
       apiNa: d.nAFlag ?? (existing?.apiNa ?? false),
+      apiWished: existing?.apiWished,
     );
 
     logic.extraProducts[pid] = updated;
@@ -1166,15 +1168,11 @@ class AppState extends ChangeNotifier {
   /// Bumped when the quantity box on the power screen should take the keyboard focus.
   int qtyFocusReq = 0;
 
+  /// Continue on the power screen: straight to the lenses for this power (from /customer/catalog).
   void rxContinue() {
     optIdx.clear();
     optCoat.clear();
-    final m = rxModeInfo(lens).m;
-    if (m.isEmpty) {
-      go('results');
-      return;
-    }
-    go('options');
+    go('results');
   }
 
   void toggleIdx(String v) {
@@ -1293,6 +1291,28 @@ class AppState extends ChangeNotifier {
     toast(on ? 'Saved to favorites' : 'Removed from favorites');
   }
 
+  /// Hearts of API lenses tapped in this session, by API `_id`: true saved, false removed. They
+  /// win over what the server last said (the list's `is_wishlisted`, GET /customer/wishlist), so a
+  /// heart changes at once and stays right while those are fetched again.
+  final Map<String, bool> wishApi = {};
+
+  /// Sets the heart of the API lens [id] at the tap (with its sound), before the server answers;
+  /// [unsetWishApi] puts back what it was when the call fails.
+  void setWishApi(String id, bool on) {
+    sound.heart(on);
+    wishApi[id] = on;
+    refresh();
+  }
+
+  void unsetWishApi(String id, bool? before) {
+    if (before == null) {
+      wishApi.remove(id);
+    } else {
+      wishApi[id] = before;
+    }
+    refresh();
+  }
+
   /// The heart beside a range.
   void toggleWishRange(int pid, int li) {
     final k = '$pid:$li', r = rg(product(pid).lines[li].range);
@@ -1322,6 +1342,27 @@ class AppState extends ChangeNotifier {
     refresh();
     toast('${on ? 'Saved to' : 'Removed from'} favorites: ${i.pw.join(' · ')}');
   }
+
+  /// Saved ranges that still point at a lens and range the app knows (catalog or API), as (pid, li).
+  /// Favorites lists these, and Home's heart counts them.
+  List<(int, int)> get favRanges {
+    final out = <(int, int)>[];
+    for (final k in wishR) {
+      final parts = k.split(':');
+      if (parts.length != 2) continue;
+      final pid = int.tryParse(parts[0]), li = int.tryParse(parts[1]);
+      if (pid == null || li == null) continue;
+      final known = logic.extraProducts.containsKey(pid) || (pid >= 1 && pid <= catalog.length);
+      if (known && li >= 0 && li < product(pid).lines.length) out.add((pid, li));
+    }
+    return out;
+  }
+
+  /// Saved powers whose codes still read. Favorites lists these, and Home's heart counts them.
+  List<QrInfo> get favPowers => [
+        for (final code in wishP)
+          if (qrInfo(code) != null) qrInfo(code)!,
+      ];
 
   /// `favSub()`: what Favorites holds, for the account page and the side menu.
   String get favSub {
@@ -1359,6 +1400,25 @@ class AppState extends ChangeNotifier {
     screen = 'rx';
     _render();
     toast(keepR ? 'Added to cart. Next power in this range: wheels or the power chart.' : 'Added to cart. Dial the next power for this lens, or check out.');
+  }
+
+  /// A lens tapped in the parcel product list, once POST /customer/order/add-to-cart has taken it:
+  /// the power and quantity from the power screen go into the cart, and the power screen opens
+  /// again for the next power in this lens.
+  void addListMatch(Match m) {
+    final k = qKind(m.p.ptype, peye);
+    final t = toLR(k, aq);
+    _pushLine(m, t.r, t.l);
+    sound.add();
+    final word = qWord(k, aq, unit: unit);
+    only = m.p.id;
+    lockR = null;
+    pview = 'wheel';
+    aq = 1;
+    hist = ['shop', 'lenstype'];
+    screen = 'rx';
+    _render();
+    toast('Added $word to the cart. Dial the next power for this lens, or check out.');
   }
 
   /// Sold-out power on the product page: Pre-order.
@@ -1588,6 +1648,10 @@ class AppState extends ChangeNotifier {
       _finish(as, number: placed.number, until: placed.changeableUntil);
     });
   }
+
+  /// The owner's order, once POST /customer/order/checkout has placed it: the checked-out group
+  /// leaves the cart and Order placed opens. [number] is the server's order number ('—' when none came).
+  void finishPlaced({String? number}) => _finish('owner', number: number ?? '—');
 
   /// `finish()`: only the group being checked out is placed; the other group stays in the cart.
   void _finish(String sentAs, {String? number, DateTime? until}) {
@@ -2342,11 +2406,14 @@ class AppState extends ChangeNotifier {
         _ => null,
       };
 
-  /// The tab lit right now. A Shop-group screen (a brand, Brands, Search, ...) that was opened from Home keeps Home
-  /// lit instead of jumping to Shop; opening it from the Shop tab keeps Shop lit.
+  /// The tab lit right now. A Shop-group screen (a brand, Brands, Search, Favorites, ...) that was opened from Home
+  /// or from the Account tab keeps that tab lit instead of jumping to Shop; opening it from the Shop tab keeps Shop lit.
   String? get activeTab {
     final t = tabFor(screen);
-    if (t == 'shop' && hist.isNotEmpty && hist.first == 'home') return 'home';
+    if (t == 'shop' && hist.isNotEmpty) {
+      final from = tabFor(hist.first);
+      if (from == 'home' || from == 'account') return from;
+    }
     return t;
   }
 

@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-
 import '../../Screens/Browse_Screen/Provider/getProfileProvider.dart';
+import '../../Screens/Browse_Screen/Provider/wishlistProvider.dart';
 import '../../core/Data/responseModel/getProfileResModel.dart';
 import '../../Screens/Home_Screen/Provider/brandsProvider.dart';
 import '../../Screens/Home_Screen/Provider/catalogProvider.dart';
@@ -12,7 +12,7 @@ import '../../core/format.dart';
 import '../../core/models.dart';
 import '../../core/search.dart';
 import '../../state/app_state.dart';
-import '../art.dart';
+import '../art.dart';                 
 import '../icons.dart';
 import '../lens3d.dart' show LoaderLens;
 import '../parts.dart';
@@ -20,6 +20,7 @@ import '../sheets.dart';
 import '../shell.dart';
 import '../theme.dart';
 import '../widgets.dart';
+import '../wishlist_heart.dart';
 import 'parcel_screens.dart' show typeName;
 
 // ---------------------------------------------------------------- account
@@ -446,6 +447,7 @@ class _BrandCard extends StatelessWidget {
 }
 
 /// `.bhero`: the photo header of a brand page (also About us).
+
 class BrandHero extends StatelessWidget {
   final String? image;
   final String? imageUrl; // picture from the API; wins over the local `image`
@@ -828,67 +830,115 @@ ScreenView searchScreen(BuildContext context, AppState s) {
 
 // ---------------------------------------------------------------- favorites
 
-/// Favorites (30 Oct): saved powers (as VOC1 codes: opening one works like scanning its QR), saved ranges and
-/// saved lenses.
-ScreenView wishlistScreen(BuildContext context, AppState s) {
-  final c = context.c;
-  final ps = s.wish.map(s.product).toList();
-  final rs = [
-    for (final k in s.wishR)
-      if (k.split(':').length == 2) (int.parse(k.split(':')[0]), int.parse(k.split(':')[1])),
-  ];
-  final pw = [
-    for (final code in s.wishP)
-      if (s.qrInfo(code) != null) s.qrInfo(code)!,
-  ];
-  return ScreenView([
-    const Hd('Favorites', right: BagBtn()),
-    if (pw.isNotEmpty) ...[
-      const Sec('Powers'),
-      Gap([
-        for (final i in pw)
-          RowCard(
-            thumb: ThumbBox(child: ProductArt(i.p, li: i.li)),
-            titleWidget: Text(
-              i.pw.join(' · '),
-              style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: c.ink, fontFeatures: kTabular),
-            ),
-            sub: '${shortName(i.p)} · ${i.range}${i.p.ptype == LensType.prog ? ' · ${i.eyeTxt}' : ''}',
-            onTap: () => s.openScan(i.code),
-            trailing: IconBtn(Ic.heart, size: 19, filled: true, label: 'Remove from favorites', onTap: () => s.togglePowerFav(i.code)),
-          ),
-      ]),
-    ],
-    if (rs.isNotEmpty) ...[
-      const Sec('Ranges'),
-      Gap([
-        for (final (pid, li) in rs)
-          if (pid >= 1 && pid <= s.catalog.length && li < s.product(pid).lines.length) RangeRow(s.product(pid), li, withName: true),
-      ]),
-    ],
-    if (ps.isNotEmpty && (rs.isNotEmpty || pw.isNotEmpty)) const Sec('Lenses'),
-    if (ps.isNotEmpty)
-      Gap([
-        for (final p in ps)
-          RowCard(
-            thumb: ThumbBox(child: ProductArt(p)),
-            title: shortName(p),
-            sub: typeName[p.ptype],
-            extra: [
-              if (s.showPrice && s.fromPrice(p) != null)
-                Padding(
-                  padding: const EdgeInsets.only(top: 4),
-                  child: Text(
-                    'From ${money(s.fromPrice(p)!)}',
-                    style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: c.ink, fontFeatures: kTabular),
-                  ),
+ScreenView wishlistScreen(BuildContext context, AppState s) => ScreenView([
+      const Hd('Favorites', right: BagBtn()),
+      WishlistBody(s: s),
+    ]);
+
+/// Favorites: powers and ranges saved on this phone, then the lenses from GET /customer/wishlist,
+/// fetched every time Favorites opens.
+class WishlistBody extends ConsumerStatefulWidget {
+  final AppState s;
+  const WishlistBody({super.key, required this.s});
+
+  @override
+  ConsumerState<WishlistBody> createState() => _WishlistBodyState();
+}
+
+class _WishlistBodyState extends ConsumerState<WishlistBody> {
+  @override
+  void initState() {
+    super.initState();
+    refreshWishlistOnOpen(ref, this);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = widget.s;
+    final c = context.c;
+    final wishAsync = ref.watch(wishlistProvider);
+    // A lens just removed with its heart leaves the list at once, before the wishlist is fetched again.
+    final ps = [
+      for (final w in wishAsync.valueOrNull ?? const [])
+        if (w.id == null || s.wishApi[w.id!.trim()] != false)
+          s.registerApiProduct(wishlistCatalogItem(w), fallbackLensType: LensType.sv),
+    ];
+    final rs = s.favRanges;
+    final pw = s.favPowers;
+    final loading = wishAsync.isLoading && !wishAsync.hasValue;
+    final failed = wishAsync.hasError && !wishAsync.hasValue;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (pw.isNotEmpty) ...[
+          const Sec('Powers'),
+          Gap([
+            for (final i in pw)
+              RowCard(
+                thumb: ThumbBox(child: ProductArt(i.p, li: i.li)),
+                titleWidget: Text(
+                  i.pw.join(' · '),
+                  style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: c.ink, fontFeatures: kTabular),
                 ),
-            ],
-            chevron: true,
-            onTap: () => s.openProduct(p.id),
-          ),
-      ])
-    else if (rs.isEmpty && pw.isEmpty)
-      const EmptyState('Nothing saved yet', 'Tap the heart on any lens, on one of its ranges, or on a power you have added.'),
-  ]);
+                sub: '${shortName(i.p)} · ${i.range}${i.p.ptype == LensType.prog ? ' · ${i.eyeTxt}' : ''}',
+                onTap: () => s.openScan(i.code),
+                trailing: IconBtn(Ic.heart, size: 19, filled: true, label: 'Remove from favorites', onTap: () => s.togglePowerFav(i.code)),
+              ),
+          ]),
+        ],
+        if (rs.isNotEmpty) ...[
+          const Sec('Ranges'),
+          Gap([
+            for (final (pid, li) in rs) RangeRow(s.product(pid), li, withName: true),
+          ]),
+        ],
+        if ((ps.isNotEmpty || loading || failed) && (rs.isNotEmpty || pw.isNotEmpty)) const Sec('Lenses'),
+        if (loading)
+          const Padding(
+            padding: EdgeInsets.symmetric(vertical: 48),
+            child: Center(child: LoaderLens(size: 90)),
+          )
+        else if (failed)
+          NoteBox(
+            kind: 'bad',
+            margin: const EdgeInsets.only(top: 6),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text('Could not load your favorite lenses. Check the internet and try again.'),
+                const SizedBox(height: 10),
+                SBtn('Try again', onTap: () => ref.invalidate(wishlistProvider)),
+              ],
+            ),
+          )
+        else if (ps.isNotEmpty)
+          Gap([
+            for (final p in ps)
+              RowCard(
+                thumb: ThumbBox(child: ProductArt(p)),
+                title: shortName(p),
+                sub: [typeName[p.ptype], if (p.apiAvailable == false) 'Not available now'].whereType<String>().join(' · '),
+                dim: p.apiAvailable == false,
+                extra: [
+                  if (s.showPrice && s.fromPrice(p) != null)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 4),
+                      child: Text(
+                        'From ${money(s.fromPrice(p)!)}',
+                        style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: c.ink, fontFeatures: kTabular),
+                      ),
+                    ),
+                ],
+                onTap: () => s.openProduct(p.id),
+                trailing: WishlistHeart(
+                  p: p,
+                  builder: (on, onTap) => IconBtn(Ic.heart, size: 19, filled: on, label: on ? 'Remove from favorites' : 'Save to favorites', onTap: onTap),
+                ),
+              ),
+          ])
+        else if (rs.isEmpty && pw.isEmpty)
+          const EmptyState('Nothing saved yet', 'Tap the heart on any lens, on one of its ranges, or on a power you have added.'),
+      ],
+    );
+  }
 }

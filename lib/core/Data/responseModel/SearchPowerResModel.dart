@@ -1,6 +1,9 @@
-// To parse this JSON data, do
+// Response of POST /customer/search/power and POST /customer/order/add-to-cart.
 //
 //     final searchPowerResModel = searchPowerResModelFromJson(jsonString);
+//
+// Fields are plain strings and numbers (no enums): brands, coatings, product
+// names and powers depend on what is in stock, so any value has to parse.
 
 import 'dart:convert';
 
@@ -8,542 +11,362 @@ SearchPowerResModel searchPowerResModelFromJson(String str) => SearchPowerResMod
 
 String searchPowerResModelToJson(SearchPowerResModel data) => json.encode(data.toJson());
 
+String? _str(dynamic v) => v == null ? null : (v is String ? v : v.toString());
+num? _num(dynamic v) => v is num ? v : (v is String ? num.tryParse(v) : null);
+int? _int(dynamic v) => _num(v)?.toInt();
+bool? _bool(dynamic v) => v is bool ? v : null;
+List<T> _list<T>(dynamic v, T Function(Map<String, dynamic>) f) =>
+    v is List ? [for (final x in v) if (x is Map<String, dynamic>) f(x)] : <T>[];
+
 class SearchPowerResModel {
-    String? message;
-    int? code;
-    bool? error;
-    Data? data;
+  String? message;
+  int? code;
+  bool? error;
+  SearchPowerData? data;
 
-    SearchPowerResModel({
-        this.message,
-        this.code,
-        this.error,
-        this.data,
-    });
+  SearchPowerResModel({this.message, this.code, this.error, this.data});
 
-    factory SearchPowerResModel.fromJson(Map<String, dynamic> json) => SearchPowerResModel(
-        message: json["message"],
-        code: json["code"],
-        error: json["error"],
-        data: json["data"] == null ? null : Data.fromJson(json["data"]),
-    );
+  factory SearchPowerResModel.fromJson(Map<String, dynamic> json) => SearchPowerResModel(
+        message: _str(json["message"]),
+        code: _int(json["code"]),
+        error: _bool(json["error"]),
+        data: json["data"] is Map<String, dynamic> ? SearchPowerData.fromJson(json["data"]) : null,
+      );
 
-    Map<String, dynamic> toJson() => {
+  Map<String, dynamic> toJson() => {
         "message": message,
         "code": code,
         "error": error,
         "data": data?.toJson(),
-    };
+      };
 }
 
-class Data {
-    String? dataRangeCode;
-    String? rangeCode;
-    int? totalMatches;
-    Facets? facets;
-    List<ListElement>? list;
-    List<Match>? matches;
+class SearchPowerData {
+  String? dataRangeCode;
+  String? rangeCode;
+  int? totalMatches;
+  SearchPowerFacets? facets;
+  List<SearchPowerItem>? list;
+  List<SearchPowerMatch>? matches;
 
-    Data({
-        this.dataRangeCode,
-        this.rangeCode,
-        this.totalMatches,
-        this.facets,
-        this.list,
-        this.matches,
-    });
+  SearchPowerData({this.dataRangeCode, this.rangeCode, this.totalMatches, this.facets, this.list, this.matches});
 
-    factory Data.fromJson(Map<String, dynamic> json) => Data(
-        dataRangeCode: json["range_code"],
-        rangeCode: json["rangeCode"],
-        totalMatches: json["total_matches"],
-        facets: json["facets"] == null ? null : Facets.fromJson(json["facets"]),
-        list: json["list"] == null ? [] : List<ListElement>.from(json["list"]!.map((x) => ListElement.fromJson(x))),
-        matches: json["matches"] == null ? [] : List<Match>.from(json["matches"]!.map((x) => Match.fromJson(x))),
-    );
+  factory SearchPowerData.fromJson(Map<String, dynamic> json) => SearchPowerData(
+        dataRangeCode: _str(json["range_code"]),
+        rangeCode: _str(json["rangeCode"]),
+        totalMatches: _int(json["total_matches"]),
+        facets: json["facets"] is Map<String, dynamic> ? SearchPowerFacets.fromJson(json["facets"]) : null,
+        list: _list(json["list"], SearchPowerItem.fromJson),
+        matches: _list(json["matches"], SearchPowerMatch.fromJson),
+      );
 
-    Map<String, dynamic> toJson() => {
+  Map<String, dynamic> toJson() => {
         "range_code": dataRangeCode,
         "rangeCode": rangeCode,
         "total_matches": totalMatches,
         "facets": facets?.toJson(),
-        "list": list == null ? [] : List<dynamic>.from(list!.map((x) => x.toJson())),
-        "matches": matches == null ? [] : List<dynamic>.from(matches!.map((x) => x.toJson())),
-    };
+        "list": [for (final x in list ?? const <SearchPowerItem>[]) x.toJson()],
+        "matches": [for (final x in matches ?? const <SearchPowerMatch>[]) x.toJson()],
+      };
 }
 
-class Facets {
-    List<Index>? indices;
-    List<CoatingElement>? coatings;
-    List<BrandElement>? brands;
+class SearchPowerFacets {
+  List<SearchPowerIndex>? indices;
+  List<SearchPowerCoating>? coatings;
+  List<SearchPowerBrand>? brands;
 
-    Facets({
-        this.indices,
-        this.coatings,
-        this.brands,
-    });
+  SearchPowerFacets({this.indices, this.coatings, this.brands});
 
-    factory Facets.fromJson(Map<String, dynamic> json) => Facets(
-        indices: json["indices"] == null ? [] : List<Index>.from(json["indices"]!.map((x) => Index.fromJson(x))),
-        coatings: json["coatings"] == null ? [] : List<CoatingElement>.from(json["coatings"]!.map((x) => CoatingElement.fromJson(x))),
-        brands: json["brands"] == null ? [] : List<BrandElement>.from(json["brands"]!.map((x) => BrandElement.fromJson(x))),
-    );
+  factory SearchPowerFacets.fromJson(Map<String, dynamic> json) => SearchPowerFacets(
+        indices: _list(json["indices"], SearchPowerIndex.fromJson),
+        coatings: _list(json["coatings"], SearchPowerCoating.fromJson),
+        brands: _list(json["brands"], SearchPowerBrand.fromJson),
+      );
 
-    Map<String, dynamic> toJson() => {
-        "indices": indices == null ? [] : List<dynamic>.from(indices!.map((x) => x.toJson())),
-        "coatings": coatings == null ? [] : List<dynamic>.from(coatings!.map((x) => x.toJson())),
-        "brands": brands == null ? [] : List<dynamic>.from(brands!.map((x) => x.toJson())),
-    };
+  Map<String, dynamic> toJson() => {
+        "indices": [for (final x in indices ?? const <SearchPowerIndex>[]) x.toJson()],
+        "coatings": [for (final x in coatings ?? const <SearchPowerCoating>[]) x.toJson()],
+        "brands": [for (final x in brands ?? const <SearchPowerBrand>[]) x.toJson()],
+      };
 }
 
-class BrandElement {
-    BrandEnum? name;
-    int? count;
+class SearchPowerBrand {
+  String? name;
+  int? count;
 
-    BrandElement({
-        this.name,
-        this.count,
-    });
+  SearchPowerBrand({this.name, this.count});
 
-    factory BrandElement.fromJson(Map<String, dynamic> json) => BrandElement(
-        name: brandEnumValues.map[json["name"]],
-        count: json["count"],
-    );
+  factory SearchPowerBrand.fromJson(Map<String, dynamic> json) => SearchPowerBrand(
+        name: _str(json["name"]),
+        count: _int(json["count"]),
+      );
 
-    Map<String, dynamic> toJson() => {
-        "name": brandEnumValues.reverse[name],
-        "count": count,
-    };
+  Map<String, dynamic> toJson() => {"name": name, "count": count};
 }
 
-enum BrandEnum {
-    AIR_SMART,
-    OPAL,
-    PHOTO_FAST,
-    RAPID,
-    VISHAL
+class SearchPowerCoating {
+  String? name;
+  String? code;
+  String? color;
+  int? count;
+
+  SearchPowerCoating({this.name, this.code, this.color, this.count});
+
+  factory SearchPowerCoating.fromJson(Map<String, dynamic> json) => SearchPowerCoating(
+        name: _str(json["name"]),
+        code: _str(json["code"]),
+        color: _str(json["color"]),
+        count: _int(json["count"]),
+      );
+
+  Map<String, dynamic> toJson() => {"name": name, "code": code, "color": color, "count": count};
 }
 
-final brandEnumValues = EnumValues({
-    "Air Smart": BrandEnum.AIR_SMART,
-    "Opal": BrandEnum.OPAL,
-    "Photo Fast": BrandEnum.PHOTO_FAST,
-    "Rapid": BrandEnum.RAPID,
-    "Vishal": BrandEnum.VISHAL
-});
+class SearchPowerIndex {
+  num? index;
+  String? label;
+  int? count;
 
-class CoatingElement {
-    CoatingEnum? name;
-    Code? code;
-    Color? color;
-    int? count;
+  SearchPowerIndex({this.index, this.label, this.count});
 
-    CoatingElement({
-        this.name,
-        this.code,
-        this.color,
-        this.count,
-    });
+  factory SearchPowerIndex.fromJson(Map<String, dynamic> json) => SearchPowerIndex(
+        index: _num(json["index"]),
+        label: _str(json["label"]),
+        count: _int(json["count"]),
+      );
 
-    factory CoatingElement.fromJson(Map<String, dynamic> json) => CoatingElement(
-        name: coatingEnumValues.map[json["name"]],
-        code: codeValues.map[json["code"]],
-        color: colorValues.map[json["color"]],
-        count: json["count"],
-    );
-
-    Map<String, dynamic> toJson() => {
-        "name": coatingEnumValues.reverse[name],
-        "code": codeValues.reverse[code],
-        "color": colorValues.reverse[color],
-        "count": count,
-    };
+  Map<String, dynamic> toJson() => {"index": index, "label": label, "count": count};
 }
 
-enum Code {
-    GREEN,
-    HC,
-    OPAL
-}
+/// One lens (product + range) that stocks the searched power.
+class SearchPowerItem {
+  String? id;
+  String? listId;
+  String? pid;
+  String? name;
+  String? productName;
+  String? brand;
+  String? brandImage;
+  String? productImage;
+  String? image;
+  num? index;
+  String? indexLabel;
+  String? coating;
+  String? coatingCode;
+  String? coatingColor;
+  String? lensType;
+  String? base;
+  num? diameter;
+  String? rangeLabel;
+  String? productCode;
+  num? customerPrice;
+  num? price;
+  bool? isNegotiated;
+  String? pricingTier;
+  num? stockQuantity;
+  String? stockStatus;
+  bool? isMto;
+  List<SearchPowerLine>? lines;
 
-final codeValues = EnumValues({
-    "GREEN": Code.GREEN,
-    "HC": Code.HC,
-    "OPAL": Code.OPAL
-});
+  SearchPowerItem({
+    this.id,
+    this.listId,
+    this.pid,
+    this.name,
+    this.productName,
+    this.brand,
+    this.brandImage,
+    this.productImage,
+    this.image,
+    this.index,
+    this.indexLabel,
+    this.coating,
+    this.coatingCode,
+    this.coatingColor,
+    this.lensType,
+    this.base,
+    this.diameter,
+    this.rangeLabel,
+    this.productCode,
+    this.customerPrice,
+    this.price,
+    this.isNegotiated,
+    this.pricingTier,
+    this.stockQuantity,
+    this.stockStatus,
+    this.isMto,
+    this.lines,
+  });
 
-enum Color {
-    C9_CFCC,
-    THE_4_C7_DB8,
-    THE_4_C8_A3_F
-}
+  factory SearchPowerItem.fromJson(Map<String, dynamic> json) => SearchPowerItem(
+        id: _str(json["_id"]),
+        listId: _str(json["id"]),
+        pid: _str(json["pid"]),
+        name: _str(json["name"]),
+        productName: _str(json["product_name"]),
+        brand: _str(json["brand"]),
+        brandImage: _str(json["brand_image"]),
+        productImage: _str(json["product_image"]),
+        image: _str(json["image"]),
+        index: _num(json["index"]),
+        indexLabel: _str(json["index_label"]),
+        coating: _str(json["coating"]),
+        coatingCode: _str(json["coating_code"]),
+        coatingColor: _str(json["coating_color"]),
+        lensType: _str(json["lens_type"]),
+        base: _str(json["base"]),
+        diameter: _num(json["diameter"]),
+        rangeLabel: _str(json["range_label"]),
+        productCode: _str(json["product_code"]),
+        customerPrice: _num(json["customer_price"]),
+        price: _num(json["price"]),
+        isNegotiated: _bool(json["is_negotiated"]),
+        pricingTier: _str(json["pricing_tier"]),
+        stockQuantity: _num(json["stock_quantity"]),
+        stockStatus: _str(json["stock_status"]),
+        isMto: _bool(json["is_mto"]),
+        lines: _list(json["lines"], SearchPowerLine.fromJson),
+      );
 
-final colorValues = EnumValues({
-    "#C9CFCC": Color.C9_CFCC,
-    "#4C7DB8": Color.THE_4_C7_DB8,
-    "#4C8A3F": Color.THE_4_C8_A3_F
-});
-
-enum CoatingEnum {
-    GREEN,
-    HC,
-    OPAL_LOW_REFLECTION_BLUE
-}
-
-final coatingEnumValues = EnumValues({
-    "GREEN": CoatingEnum.GREEN,
-    "HC": CoatingEnum.HC,
-    "OPAL (LOW REFLECTION BLUE)": CoatingEnum.OPAL_LOW_REFLECTION_BLUE
-});
-
-class Index {
-    double? index;
-    Label? label;
-    int? count;
-
-    Index({
-        this.index,
-        this.label,
-        this.count,
-    });
-
-    factory Index.fromJson(Map<String, dynamic> json) => Index(
-        index: json["index"]?.toDouble(),
-        label: labelValues.map[json["label"]],
-        count: json["count"],
-    );
-
-    Map<String, dynamic> toJson() => {
-        "index": index,
-        "label": labelValues.reverse[label],
-        "count": count,
-    };
-}
-
-enum Label {
-    STANDARD
-}
-
-final labelValues = EnumValues({
-    "Standard": Label.STANDARD
-});
-
-class ListElement {
-    String? id;
-    String? listId;
-    String? pid;
-    Name? name;
-    Name? productName;
-    BrandEnum? brand;
-    String? brandImage;
-    String? productImage;
-    String? image;
-    double? index;
-    Label? indexLabel;
-    CoatingEnum? coating;
-    Code? coatingCode;
-    Color? coatingColor;
-    LensType? lensType;
-    Base? base;
-    int? diameter;
-    String? rangeLabel;
-    String? productCode;
-    int? customerPrice;
-    int? price;
-    bool? isNegotiated;
-    PricingTier? pricingTier;
-    int? stockQuantity;
-    Status? stockStatus;
-    bool? isMto;
-    List<Line>? lines;
-
-    ListElement({
-        this.id,
-        this.listId,
-        this.pid,
-        this.name,
-        this.productName,
-        this.brand,
-        this.brandImage,
-        this.productImage,
-        this.image,
-        this.index,
-        this.indexLabel,
-        this.coating,
-        this.coatingCode,
-        this.coatingColor,
-        this.lensType,
-        this.base,
-        this.diameter,
-        this.rangeLabel,
-        this.productCode,
-        this.customerPrice,
-        this.price,
-        this.isNegotiated,
-        this.pricingTier,
-        this.stockQuantity,
-        this.stockStatus,
-        this.isMto,
-        this.lines,
-    });
-
-    factory ListElement.fromJson(Map<String, dynamic> json) => ListElement(
-        id: json["_id"],
-        listId: json["id"],
-        pid: json["pid"],
-        name: nameValues.map[json["name"]],
-        productName: nameValues.map[json["product_name"]],
-        brand: brandEnumValues.map[json["brand"]],
-        brandImage: json["brand_image"],
-        productImage: json["product_image"],
-        image: json["image"],
-        index: json["index"]?.toDouble(),
-        indexLabel: labelValues.map[json["index_label"]],
-        coating: coatingEnumValues.map[json["coating"]],
-        coatingCode: codeValues.map[json["coating_code"]],
-        coatingColor: colorValues.map[json["coating_color"]],
-        lensType: lensTypeValues.map[json["lens_type"]],
-        base: baseValues.map[json["base"]],
-        diameter: json["diameter"],
-        rangeLabel: json["range_label"],
-        productCode: json["product_code"],
-        customerPrice: json["customer_price"],
-        price: json["price"],
-        isNegotiated: json["is_negotiated"],
-        pricingTier: pricingTierValues.map[json["pricing_tier"]],
-        stockQuantity: json["stock_quantity"],
-        stockStatus: statusValues.map[json["stock_status"]],
-        isMto: json["is_mto"],
-        lines: json["lines"] == null ? [] : List<Line>.from(json["lines"]!.map((x) => Line.fromJson(x))),
-    );
-
-    Map<String, dynamic> toJson() => {
+  Map<String, dynamic> toJson() => {
         "_id": id,
         "id": listId,
         "pid": pid,
-        "name": nameValues.reverse[name],
-        "product_name": nameValues.reverse[productName],
-        "brand": brandEnumValues.reverse[brand],
+        "name": name,
+        "product_name": productName,
+        "brand": brand,
         "brand_image": brandImage,
         "product_image": productImage,
         "image": image,
         "index": index,
-        "index_label": labelValues.reverse[indexLabel],
-        "coating": coatingEnumValues.reverse[coating],
-        "coating_code": codeValues.reverse[coatingCode],
-        "coating_color": colorValues.reverse[coatingColor],
-        "lens_type": lensTypeValues.reverse[lensType],
-        "base": baseValues.reverse[base],
+        "index_label": indexLabel,
+        "coating": coating,
+        "coating_code": coatingCode,
+        "coating_color": coatingColor,
+        "lens_type": lensType,
+        "base": base,
         "diameter": diameter,
         "range_label": rangeLabel,
         "product_code": productCode,
         "customer_price": customerPrice,
         "price": price,
         "is_negotiated": isNegotiated,
-        "pricing_tier": pricingTierValues.reverse[pricingTier],
+        "pricing_tier": pricingTier,
         "stock_quantity": stockQuantity,
-        "stock_status": statusValues.reverse[stockStatus],
+        "stock_status": stockStatus,
         "is_mto": isMto,
-        "lines": lines == null ? [] : List<dynamic>.from(lines!.map((x) => x.toJson())),
-    };
+        "lines": [for (final x in lines ?? const <SearchPowerLine>[]) x.toJson()],
+      };
 }
 
-enum Base {
-    BLUE_CUT,
-    HARD_COAT,
-    PHOTO_GREY_BLUE_CUT
+class SearchPowerLine {
+  String? range;
+  num? dia;
+  num? listPrice;
+
+  SearchPowerLine({this.range, this.dia, this.listPrice});
+
+  factory SearchPowerLine.fromJson(Map<String, dynamic> json) => SearchPowerLine(
+        range: _str(json["range"]),
+        dia: _num(json["dia"]),
+        listPrice: _num(json["listPrice"]),
+      );
+
+  Map<String, dynamic> toJson() => {"range": range, "dia": dia, "listPrice": listPrice};
 }
 
-final baseValues = EnumValues({
-    "Blue Cut": Base.BLUE_CUT,
-    "Hard Coat": Base.HARD_COAT,
-    "Photo Grey Blue Cut": Base.PHOTO_GREY_BLUE_CUT
-});
+class SearchPowerMatch {
+  String? pid;
+  String? productId;
+  SearchPowerItem? product;
+  int? li;
+  int? liL;
+  SearchPowerEyePower? uR;
+  SearchPowerEyePower? uL;
+  bool? dR;
+  bool? dL;
+  bool? diff;
+  bool? mto;
+  num? price;
+  SearchPowerStock? stock;
 
-enum LensType {
-    KT
-}
+  SearchPowerMatch({
+    this.pid,
+    this.productId,
+    this.product,
+    this.li,
+    this.liL,
+    this.uR,
+    this.uL,
+    this.dR,
+    this.dL,
+    this.diff,
+    this.mto,
+    this.price,
+    this.stock,
+  });
 
-final lensTypeValues = EnumValues({
-    "KT": LensType.KT
-});
+  factory SearchPowerMatch.fromJson(Map<String, dynamic> json) => SearchPowerMatch(
+        pid: _str(json["pid"]),
+        productId: _str(json["product_id"]),
+        product: json["product"] is Map<String, dynamic> ? SearchPowerItem.fromJson(json["product"]) : null,
+        li: _int(json["li"]),
+        liL: _int(json["liL"]),
+        uR: json["uR"] is Map<String, dynamic> ? SearchPowerEyePower.fromJson(json["uR"]) : null,
+        uL: json["uL"] is Map<String, dynamic> ? SearchPowerEyePower.fromJson(json["uL"]) : null,
+        dR: _bool(json["dR"]),
+        dL: _bool(json["dL"]),
+        diff: _bool(json["diff"]),
+        mto: _bool(json["mto"]),
+        price: _num(json["price"]),
+        stock: json["stock"] is Map<String, dynamic> ? SearchPowerStock.fromJson(json["stock"]) : null,
+      );
 
-class Line {
-    String? range;
-    int? dia;
-    int? listPrice;
-
-    Line({
-        this.range,
-        this.dia,
-        this.listPrice,
-    });
-
-    factory Line.fromJson(Map<String, dynamic> json) => Line(
-        range: json["range"],
-        dia: json["dia"],
-        listPrice: json["listPrice"],
-    );
-
-    Map<String, dynamic> toJson() => {
-        "range": range,
-        "dia": dia,
-        "listPrice": listPrice,
-    };
-}
-
-enum Name {
-    AIR_SMART_BLUE_CUT_GREEN_COMP_KT_156,
-    CLEAR_HC_COMP_KT_156,
-    OPAL_BLUE_CUT_LRB_BLUE_COMP_KT_156,
-    PHOTO_FAST_PG_BLUE_CUT_GREEN_COMP_KT_156,
-    RAPID_PG_HC_COMP_KT_156
-}
-
-final nameValues = EnumValues({
-    "AIR SMART BLUE CUT GREEN COMP KT 1.56": Name.AIR_SMART_BLUE_CUT_GREEN_COMP_KT_156,
-    "CLEAR HC COMP KT 1.56": Name.CLEAR_HC_COMP_KT_156,
-    "OPAL BLUE CUT LRB BLUE COMP KT 1.56": Name.OPAL_BLUE_CUT_LRB_BLUE_COMP_KT_156,
-    "PHOTO FAST PG BLUE CUT GREEN COMP KT 1.56": Name.PHOTO_FAST_PG_BLUE_CUT_GREEN_COMP_KT_156,
-    "RAPID PG HC COMP KT 1.56": Name.RAPID_PG_HC_COMP_KT_156
-});
-
-enum PricingTier {
-    STOCK_PLATINUM
-}
-
-final pricingTierValues = EnumValues({
-    "stock_platinum": PricingTier.STOCK_PLATINUM
-});
-
-enum Status {
-    AVAILABLE
-}
-
-final statusValues = EnumValues({
-    "available": Status.AVAILABLE
-});
-
-class Match {
-    String? pid;
-    String? productId;
-    ListElement? product;
-    int? li;
-    int? liL;
-    UR? uR;
-    dynamic uL;
-    bool? dR;
-    bool? dL;
-    bool? diff;
-    bool? mto;
-    int? price;
-    Stock? stock;
-
-    Match({
-        this.pid,
-        this.productId,
-        this.product,
-        this.li,
-        this.liL,
-        this.uR,
-        this.uL,
-        this.dR,
-        this.dL,
-        this.diff,
-        this.mto,
-        this.price,
-        this.stock,
-    });
-
-    factory Match.fromJson(Map<String, dynamic> json) => Match(
-        pid: json["pid"],
-        productId: json["product_id"],
-        product: json["product"] == null ? null : ListElement.fromJson(json["product"]),
-        li: json["li"],
-        liL: json["liL"],
-        uR: json["uR"] == null ? null : UR.fromJson(json["uR"]),
-        uL: json["uL"],
-        dR: json["dR"],
-        dL: json["dL"],
-        diff: json["diff"],
-        mto: json["mto"],
-        price: json["price"],
-        stock: json["stock"] == null ? null : Stock.fromJson(json["stock"]),
-    );
-
-    Map<String, dynamic> toJson() => {
+  Map<String, dynamic> toJson() => {
         "pid": pid,
         "product_id": productId,
         "product": product?.toJson(),
         "li": li,
         "liL": liL,
         "uR": uR?.toJson(),
-        "uL": uL,
+        "uL": uL?.toJson(),
         "dR": dR,
         "dL": dL,
         "diff": diff,
         "mto": mto,
         "price": price,
         "stock": stock?.toJson(),
-    };
+      };
 }
 
-class Stock {
-    Status? status;
-    int? totalQuantity;
+class SearchPowerStock {
+  String? status;
+  num? totalQuantity;
 
-    Stock({
-        this.status,
-        this.totalQuantity,
-    });
+  SearchPowerStock({this.status, this.totalQuantity});
 
-    factory Stock.fromJson(Map<String, dynamic> json) => Stock(
-        status: statusValues.map[json["status"]],
-        totalQuantity: json["total_quantity"],
-    );
+  factory SearchPowerStock.fromJson(Map<String, dynamic> json) => SearchPowerStock(
+        status: _str(json["status"]),
+        totalQuantity: _num(json["total_quantity"]),
+      );
 
-    Map<String, dynamic> toJson() => {
-        "status": statusValues.reverse[status],
-        "total_quantity": totalQuantity,
-    };
+  Map<String, dynamic> toJson() => {"status": status, "total_quantity": totalQuantity};
 }
 
-class UR {
-    int? sph;
-    double? cyl;
-    int? axis;
-    int? add;
+class SearchPowerEyePower {
+  num? sph;
+  num? cyl;
+  num? axis;
+  num? add;
 
-    UR({
-        this.sph,
-        this.cyl,
-        this.axis,
-        this.add,
-    });
+  SearchPowerEyePower({this.sph, this.cyl, this.axis, this.add});
 
-    factory UR.fromJson(Map<String, dynamic> json) => UR(
-        sph: json["sph"],
-        cyl: json["cyl"]?.toDouble(),
-        axis: json["axis"],
-        add: json["add"],
-    );
+  factory SearchPowerEyePower.fromJson(Map<String, dynamic> json) => SearchPowerEyePower(
+        sph: _num(json["sph"]),
+        cyl: _num(json["cyl"]),
+        axis: _num(json["axis"]),
+        add: _num(json["add"]),
+      );
 
-    Map<String, dynamic> toJson() => {
-        "sph": sph,
-        "cyl": cyl,
-        "axis": axis,
-        "add": add,
-    };
-}
-
-class EnumValues<T> {
-    Map<String, T> map;
-    late Map<T, String> reverseMap;
-
-    EnumValues(this.map);
-
-    Map<T, String> get reverse {
-            reverseMap = map.map((k, v) => MapEntry(v, k));
-            return reverseMap;
-    }
+  Map<String, dynamic> toJson() => {"sph": sph, "cyl": cyl, "axis": axis, "add": add};
 }

@@ -12,6 +12,7 @@ import 'icons.dart';
 import 'sheets.dart';
 import 'theme.dart';
 import 'widgets.dart';
+import 'wishlist_heart.dart';
 
 const _typeName = LensType.names;
 
@@ -362,7 +363,6 @@ class BrandProductCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final s = AppScope.of(context);
     final c = context.c;
-    final on = s.wish.contains(p.id);
     final open = s.bopen.contains(p.id);
     final ls = p.lines;
     const nShow = 6;
@@ -438,7 +438,10 @@ class BrandProductCard extends StatelessWidget {
                   ),
                 ),
               ),
-              IconBtn(Ic.heart, filled: on, label: on ? 'Remove from favorites' : 'Save to favorites', onTap: () => s.toggleWish(p.id)),
+              WishlistHeart(
+                p: p,
+                builder: (on, onTap) => IconBtn(Ic.heart, filled: on, label: on ? 'Remove from favorites' : 'Save to favorites', onTap: onTap),
+              ),
             ],
           ),
           if (ls.isNotEmpty) ...[

@@ -1,4 +1,12 @@
-// To parse this JSON data, do
+// Body of POST /customer/search/power.
+//
+//     {
+//       "items": [
+//         {"product_id": "6ae9...", "sph": -2, "cyl": -0.5, "quantity": 1.5, "unit": "pair"}
+//       ],
+//       "order_type": "parcel",
+//       "customerId": "6ad3..."
+//     }
 //
 //     final searchPowerBodyModel = searchPowerBodyModelFromJson(jsonString);
 
@@ -9,49 +17,65 @@ SearchPowerBodyModel searchPowerBodyModelFromJson(String str) => SearchPowerBody
 String searchPowerBodyModelToJson(SearchPowerBodyModel data) => json.encode(data.toJson());
 
 class SearchPowerBodyModel {
-    String? lensType;
-    int? sph;
-    double? cyl;
-    String? brand;
-    int? axis;
-    int? add;
-    String? index;
-    String? coating;
-    bool? availableOnly;
+    List<SearchPowerBodyItem>? items;
+    /// 'parcel'.
+    String? orderType;
+    /// The logged-in customer's `_id`.
+    String? customerId;
 
     SearchPowerBodyModel({
-        this.lensType,
-        this.sph,
-        this.cyl,
-        this.brand,
-        this.axis,
-        this.add,
-        this.index,
-        this.coating,
-        this.availableOnly,
+        this.items,
+        this.orderType,
+        this.customerId,
     });
 
     factory SearchPowerBodyModel.fromJson(Map<String, dynamic> json) => SearchPowerBodyModel(
-        lensType: json["lens_type"],
-        sph: json["sph"],
-        cyl: json["cyl"]?.toDouble(),
-        brand: json["brand"],
-        axis: json["axis"],
-        add: json["add"],
-        index: json["index"],
-        coating: json["coating"],
-        availableOnly: json["available_only"],
+        items: json["items"] is List
+            ? [for (final x in json["items"]) if (x is Map<String, dynamic>) SearchPowerBodyItem.fromJson(x)]
+            : null,
+        orderType: json["order_type"],
+        customerId: json["customerId"],
     );
 
     Map<String, dynamic> toJson() => {
-        "lens_type": lensType,
+        "items": [for (final x in items ?? const <SearchPowerBodyItem>[]) x.toJson()],
+        "order_type": orderType,
+        "customerId": customerId,
+    };
+}
+
+/// One power to search. [productId] is sent only when a lens has been chosen;
+/// with no lens the key is left out and every lens is searched.
+class SearchPowerBodyItem {
+    String? productId;
+    double? sph;
+    double? cyl;
+    /// How many, in [unit]: what the customer typed in the quantity box.
+    num? quantity;
+    /// 'pair' or 'piece'.
+    String? unit;
+
+    SearchPowerBodyItem({
+        this.productId,
+        this.sph,
+        this.cyl,
+        this.quantity,
+        this.unit,
+    });
+
+    factory SearchPowerBodyItem.fromJson(Map<String, dynamic> json) => SearchPowerBodyItem(
+        productId: json["product_id"]?.toString(),
+        sph: (json["sph"] as num?)?.toDouble(),
+        cyl: (json["cyl"] as num?)?.toDouble(),
+        quantity: json["quantity"] as num?,
+        unit: json["unit"],
+    );
+
+    Map<String, dynamic> toJson() => {
+        if (productId != null && productId!.isNotEmpty) "product_id": productId,
         "sph": sph,
         "cyl": cyl,
-        "brand": brand,
-        "axis": axis,
-        "add": add,
-        "index": index,
-        "coating": coating,
-        "available_only": availableOnly,
+        "quantity": quantity,
+        "unit": unit,
     };
 }

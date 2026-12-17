@@ -492,3 +492,259 @@ Future<bool?> showSignOutDialog(BuildContext context, AppState s) {
     },
   );
 }
+
+/// Saves a new staff login: [phone] is 10 digits, [switches] are show prices, show availability,
+/// add to cart, place order. Throws with a message to show when it fails.
+typedef StaffLoginCreate = Future<void> Function(String name, String phone, List<bool> switches);
+
+/// Popup for adding a staff login: full name, mobile number and the four switches.
+/// It stays open, with the error, until [onCreate] succeeds.
+Future<void> showAddStaffLoginDialog(BuildContext context, AppState s, {required StaffLoginCreate onCreate, required String Function(Object e) errorText}) {
+  final c = context.c;
+  return showDialog<void>(
+    context: context,
+    barrierColor: c.scrim.withValues(alpha: c.scrim.a * .7),
+    builder: (_) => _AddStaffLoginDialog(s: s, onCreate: onCreate, errorText: errorText),
+  );
+}
+
+class _AddStaffLoginDialog extends StatefulWidget {
+  final AppState s;
+  final StaffLoginCreate onCreate;
+  final String Function(Object e) errorText;
+  const _AddStaffLoginDialog({required this.s, required this.onCreate, required this.errorText});
+  @override
+  State<_AddStaffLoginDialog> createState() => _AddStaffLoginDialogState();
+}
+
+class _AddStaffLoginDialogState extends State<_AddStaffLoginDialog> {
+  static const _labels = ['Show prices', 'Show availability', 'Add to cart', 'Place order'];
+  final _name = TextEditingController();
+  final _mobile = TextEditingController();
+  final _switches = [true, true, true, false];
+  bool _busy = false;
+  String? _error;
+
+  @override
+  void dispose() {
+    _name.dispose();
+    _mobile.dispose();
+    super.dispose();
+  }
+
+  String get _digits => _mobile.text.replaceAll(RegExp(r'\D'), '');
+  bool get _valid => _name.text.trim().isNotEmpty && _digits.length == 10;
+
+  Future<void> _create() async {
+    if (!_valid || _busy) return;
+    FocusScope.of(context).unfocus();
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      await widget.onCreate(_name.text.trim(), _digits, List<bool>.of(_switches));
+      if (mounted) Navigator.of(context).pop();
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _busy = false;
+          _error = widget.errorText(e);
+        });
+      }
+    }
+  }
+
+  Widget _label(String t) => Padding(
+        padding: const EdgeInsets.only(bottom: 8),
+        child: Text(t, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w500, color: context.c.ink2)),
+      );
+
+  Widget _field(
+    TextEditingController ctl,
+    String hint, {
+    bool autofocus = false,
+    TextInputType? keyboard,
+    List<TextInputFormatter>? formatters,
+    TextInputAction action = TextInputAction.next,
+    ValueChanged<String>? onSubmitted,
+  }) {
+    final c = context.c;
+    OutlineInputBorder border(Color col, double w) => OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide(color: col, width: w));
+    return TextField(
+      controller: ctl,
+      autofocus: autofocus,
+      keyboardType: keyboard,
+      inputFormatters: formatters,
+      textInputAction: action,
+      readOnly: _busy,
+      textCapitalization: keyboard == null ? TextCapitalization.words : TextCapitalization.none,
+      onChanged: (_) => setState(() {}),
+      onSubmitted: onSubmitted,
+      style: TextStyle(fontSize: 15, color: c.ink),
+      cursorColor: c.ink,
+      decoration: InputDecoration(
+        isDense: true,
+        hintText: hint,
+        hintStyle: TextStyle(color: c.mute, fontSize: 15),
+        filled: true,
+        fillColor: c.card,
+        contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 15),
+        enabledBorder: border(c.line, 1),
+        focusedBorder: border(c.ink, 1.5),
+      ),
+    );
+  }
+
+  Widget _pillBtn(String text, {required bool filled, VoidCallback? onTap}) {
+    final c = context.c;
+    return Opacity(
+      opacity: onTap == null ? .4 : 1,
+      child: Material(
+        color: filled ? c.navy : Colors.transparent,
+        shape: StadiumBorder(side: filled ? BorderSide.none : BorderSide(color: c.ink)),
+        child: InkWell(
+          customBorder: const StadiumBorder(),
+          onTap: onTap,
+          child: Container(
+            constraints: const BoxConstraints(minHeight: 42),
+            padding: const EdgeInsets.symmetric(horizontal: 18),
+            alignment: Alignment.center,
+            child: Text(
+              text,
+              style: TextStyle(fontWeight: FontWeight.w600, fontSize: 14, color: filled ? c.onNavy : c.ink),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.c;
+    final close = _busy ? null : () => Navigator.of(context).pop();
+    return PopScope(
+      canPop: !_busy,
+      child: Dialog(
+        backgroundColor: c.paper,
+        surfaceTintColor: Colors.transparent,
+        insetPadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 24),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22), side: BorderSide(color: c.line)),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 460),
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(22, 22, 22, 20),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                // header: title, subtitle and a round close button
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Add a staff login',
+                            style: TextStyle(fontFamily: kSerif, fontWeight: FontWeight.w600, fontSize: 30, height: 1.05, color: c.ink),
+                          ),
+                          const SizedBox(height: 6),
+                          Text(
+                            'They sign in with their own mobile number and a one-time code.',
+                            style: TextStyle(fontSize: 12.5, height: 1.35, color: c.ink2),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Semantics(
+                      button: true,
+                      label: 'Close',
+                      child: Material(
+                        color: Colors.transparent,
+                        shape: CircleBorder(side: BorderSide(color: c.ink, width: 1.2)),
+                        child: InkWell(
+                          customBorder: const CircleBorder(),
+                          onTap: close,
+                          child: SizedBox(width: 36, height: 36, child: Icon(Icons.close_rounded, size: 20, color: c.ink)),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 22),
+                _label('Full name'),
+                _field(_name, 'Enter full name', autofocus: true),
+                const SizedBox(height: 16),
+                _label('Mobile number'),
+                _field(
+                  _mobile,
+                  '98290 41672',
+                  keyboard: TextInputType.phone,
+                  formatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(10)],
+                  action: TextInputAction.done,
+                  onSubmitted: (_) => _create(),
+                ),
+                const SizedBox(height: 18),
+                // the four switches
+                Container(
+                  padding: const EdgeInsets.fromLTRB(14, 12, 14, 6),
+                  decoration: BoxDecoration(
+                    color: c.card,
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: c.line),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Text('Permissions', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: c.ink2)),
+                      const SizedBox(height: 6),
+                      for (var j = 0; j < _labels.length; j++)
+                        Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 6),
+                          child: Row(
+                            children: [
+                              Expanded(child: Text(_labels[j], style: TextStyle(fontSize: 14, color: c.ink))),
+                              Semantics(
+                                label: _labels[j],
+                                toggled: _switches[j],
+                                child: Toggle(
+                                  on: _switches[j],
+                                  onTap: _busy
+                                      ? null
+                                      : () {
+                                          widget.s.sound.toggle();
+                                          setState(() => _switches[j] = !_switches[j]);
+                                        },
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+                if (_error != null) ...[
+                  const SizedBox(height: 14),
+                  Text(_error!, style: TextStyle(fontSize: 13, height: 1.35, color: c.bad)),
+                ],
+                const SizedBox(height: 20),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.end,
+                  children: [
+                    _pillBtn('Cancel', filled: false, onTap: close),
+                    const SizedBox(width: 10),
+                    _pillBtn(_busy ? 'Creating…' : 'Create staff login', filled: true, onTap: _valid && !_busy ? _create : null),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}

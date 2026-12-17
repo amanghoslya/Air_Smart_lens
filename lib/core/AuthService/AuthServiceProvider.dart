@@ -4,7 +4,7 @@ import 'package:air_smart_lens/core/AuthService/AuthService.dart';
 import 'package:air_smart_lens/core/Network/apistate.dart';
 import 'package:air_smart_lens/core/Utils/pretty.dio.dart';
 
-final dioProvider = Provider<Dio>((ref) {
+ final dioProvider = Provider<Dio>((ref) {
   return createDio();
 });
 
