@@ -29,14 +29,27 @@ ScreenView accountScreen(BuildContext context, AppState s) => ScreenView([
       AccountScreenWidget(s: s),
     ]);
 
-class AccountScreenWidget extends ConsumerWidget {
+class AccountScreenWidget extends ConsumerStatefulWidget {
   final AppState s;
   const AccountScreenWidget({super.key, required this.s});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<AccountScreenWidget> createState() => _AccountScreenWidgetState();
+}
+
+class _AccountScreenWidgetState extends ConsumerState<AccountScreenWidget> {
+  @override
+  void initState() {
+    super.initState();
+    refreshWishlistOnOpen(ref, this);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = widget.s;
     final c = context.c;
     final profileAsync = ref.watch(getProfileProvider);
+    final favLenses = favLensCount(s, ref.watch(wishlistProvider).valueOrNull);
 
     return profileAsync.when(
       loading: () => Column(
@@ -65,12 +78,13 @@ class AccountScreenWidget extends ConsumerWidget {
           ),
         ],
       ),
-      error: (e, st) => _buildContent(context, null),
-      data: (res) => _buildContent(context, res.data),
+      error: (e, st) => _buildContent(context, null, favLenses),
+      data: (res) => _buildContent(context, res.data, favLenses),
     );
   }
 
-  Widget _buildContent(BuildContext context, Data? profile) {
+  Widget _buildContent(BuildContext context, Data? profile, int favLenses) {
+    final s = widget.s;
     final c = context.c;
     final name = (profile?.companyName?.trim().isNotEmpty == true
             ? profile!.companyName
@@ -133,7 +147,7 @@ class AccountScreenWidget extends ConsumerWidget {
               () => s.go('transactions'),
             ),
           ],
-          item('Favorites', s.favSub, () => s.go('wishlist')),
+          item('Favorites', s.favSubFor(favLenses), () => s.go('wishlist')),
           if (s.persona == 'owner')
             item(
               'Staff logins',

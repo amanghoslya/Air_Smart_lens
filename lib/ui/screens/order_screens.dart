@@ -903,7 +903,9 @@ class OrdersScreenWidget extends ConsumerWidget {
     final dateStr = _formatDate(o);
     final statusStr = _statusText(o.status);
     final statusK = _statusKind(o.status);
-    final isCancelled = (o.status?.toUpperCase() == 'CANCELLED') || (o.isDeleted == true);
+    final statusUpper = o.status?.trim().toUpperCase();
+    final isCancelled = (statusUpper == 'CANCELLED') || (o.isDeleted == true);
+    final isDelivered = statusUpper == 'DELIVERED';
     final isStockWait = !isCancelled && (o.isStockWait == true || o.status?.toUpperCase() == 'AWAITING_STOCK');
     final isUrgent = !isCancelled && o.isUrgent == true;
     final orderType = (!isCancelled && o.orderType != null && o.orderType!.isNotEmpty) ? titlecase(o.orderType!) : null;
@@ -1152,7 +1154,7 @@ class OrdersScreenWidget extends ConsumerWidget {
                   'Invoice PDF',
                   onTap: () => s.info('Invoice PDF opens here, ready to share'),
                 ),
-                if (!isCancelled)
+                if (!isCancelled && !isDelivered)
                   GestureDetector(
                     onTap: () => _showCancelOrderDialog(context, ref, o),
                     child: Container(

@@ -1365,9 +1365,17 @@ class AppState extends ChangeNotifier {
       ];
 
   /// `favSub()`: what Favorites holds, for the account page and the side menu.
-  String get favSub {
-    final a = wish.length, r = wishR.length, w = wishP.length;
-    final t = [if (a > 0) '$a lens${a == 1 ? '' : 'es'}', if (r > 0) '$r range${r == 1 ? '' : 's'}', if (w > 0) '$w power${w == 1 ? '' : 's'}'].join(' · ');
+  String get favSub => favSubFor(wish.length);
+
+  /// Dynamic Favorites summary using the live API lens count alongside saved ranges and powers,
+  /// matching Home's heart and the Favorites screen.
+  String favSubFor(int lenses) {
+    final r = favRanges.length, w = favPowers.length;
+    final t = [
+      if (lenses > 0) '$lenses lens${lenses == 1 ? '' : 'es'}',
+      if (r > 0) '$r range${r == 1 ? '' : 's'}',
+      if (w > 0) '$w power${w == 1 ? '' : 's'}',
+    ].join(' · ');
     return t.isEmpty ? 'Nothing saved yet' : t;
   }
 
