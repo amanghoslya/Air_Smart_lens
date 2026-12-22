@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../Screens/Home_Screen/Provider/rangesProvider.dart';
+import '../../core/Data/responseModel/catalogResModel.dart' as catalog_res;
 import '../../core/Data/responseModel/rangeProductsResModel.dart';
 import '../../core/brands.dart';
 import '../../core/format.dart';
@@ -25,71 +26,35 @@ const _rangeTypes = [
   (LensType.prog, 'kopperx1_face', 'Progressive'),
 ];
 
-/// Helper to convert a RangeProductItem from live API into a Product instance and register it in extraProducts.
-Product _resolveProductFromRangeItem(AppState s, RangeProductItem item, String fallbackType) {
-  final cleanName = item.productName?.trim().toLowerCase() ?? '';
-  final cleanCode = item.productCode?.trim().toLowerCase() ?? '';
-
-  for (final p in s.catalog) {
-    if (cleanCode.isNotEmpty && p.name.trim().toLowerCase() == cleanCode) return p;
-    if (cleanName.isNotEmpty && p.name.trim().toLowerCase() == cleanName) return p;
-  }
-  for (final p in s.logic.extraProducts.values) {
-    if (item.id != null && p.apiId == item.id) return p;
-    if (cleanCode.isNotEmpty && p.name.trim().toLowerCase() == cleanCode) return p;
-  }
-
-  final rawBrand = (item.brand?.trim().isNotEmpty == true) ? item.brand!.trim() : 'AIR SMART';
-  final brandUpper = rawBrand.toUpperCase();
-  final ptype = (item.lensType?.trim().isNotEmpty == true) ? item.lensType!.trim() : fallbackType;
+/// Converts a [RangeProductItem] from the live API into an API-backed [Product] via
+/// [AppState.registerApiProduct] so `apiId`, `ptype`, and ranges match server ordering.
+Product resolveProductFromRangeItem(AppState s, RangeProductItem item, String fallbackType) {
   final rangeStr = (item.rangeLabel?.trim().isNotEmpty == true)
       ? item.rangeLabel!.trim()
       : ((item.read?.trim().isNotEmpty == true) ? item.read!.trim() : (s.rgCode.isNotEmpty ? s.rgCode : 'Standard'));
-
-  final sMin = item.minSph?.toDouble() ?? -0.25;
-  final sMax = item.maxSph?.toDouble() ?? -2.00;
-  final cMin = item.minCyl?.toDouble() ?? 0.0;
-  final cMax = item.maxCyl?.toDouble() ?? 0.0;
-  final priceInt = (item.price != null && item.price! > 0) ? item.price!.round() : null;
-
-  final line = PriceLine(
-    dia: item.diameter,
-    range: rangeStr,
-    add: '',
-    axis: '',
-    price: priceInt,
-    read: item.read ?? rangeStr,
-    status: 'ok',
-    boxes: [
-      PowerBlock(
-        s: [sMin, sMax],
-        c: [cMin, cMax],
-        ss: 0.25,
-        cs: 0.25,
-      ),
-    ],
+  return s.registerApiProduct(
+    catalog_res.ListElement(
+      id: item.id,
+      brand: item.brand,
+      brandImage: item.brandImage,
+      index: item.index,
+      base: item.base,
+      coating: item.coating,
+      diameter: item.diameter,
+      lensType: item.lensType,
+      productName: item.productName,
+      productCode: item.productCode,
+      minSph: item.minSph ?? -0.25,
+      maxSph: item.maxSph ?? -2.00,
+      minCyl: item.minCyl ?? 0.0,
+      maxCyl: item.maxCyl ?? 0.0,
+      rangeLabel: rangeStr,
+      customerPrice: item.price,
+      isNegotiated: item.isNegotiated,
+      available: item.available,
+    ),
+    fallbackLensType: fallbackType,
   );
-
-  final nextPid = 900000 + (item.id?.hashCode.abs() ?? (item.productCode?.hashCode.abs() ?? 1) % 100000);
-
-  final product = Product(
-    id: nextPid,
-    brand: brandUpper,
-    name: item.productName ?? item.productCode ?? 'Lens',
-    coating: item.coating ?? '',
-    base: item.base ?? '',
-    ptype: ptype,
-    rx: false,
-    index: item.index != null ? item.index!.toString() : '1.56',
-    lines: [line],
-    apiId: item.id,
-    imageUrl: item.brandImage,
-    apiAvailable: item.available,
-    apiNa: false,
-  );
-
-  s.logic.extraProducts[nextPid] = product;
-  return product;
 }
 
 Widget _brandFallbackThumb(String? brand, AppColors c) {
@@ -534,7 +499,7 @@ class ApiRangeProdsBody extends ConsumerWidget {
                           ],
                           chevron: true,
                           onTap: () {
-                            final p = _resolveProductFromRangeItem(s, prod, t);
+                            final p = resolveProductFromRangeItem(s, prod, t);
                             showRangeSheet(context, p, 0);
                           },
                         );
@@ -595,7 +560,7 @@ class ApiRangeProdsBody extends ConsumerWidget {
                         ],
                         chevron: true,
                         onTap: () {
-                          final p = _resolveProductFromRangeItem(s, prod, t);
+                          final p = resolveProductFromRangeItem(s, prod, t);
                           showRangeSheet(context, p, 0);
                         },
                       );

@@ -272,16 +272,24 @@ class _ApiState implements ApiState {
   }
 
   @override
-  Future<OrderListResModel> orderList() async {
+  Future<OrderListResModel> orderList(
+    int page,
+    int limit,
+    String status,
+  ) async {
     final _extra = <String, dynamic>{};
-    final queryParameters = <String, dynamic>{};
+    final queryParameters = <String, dynamic>{
+      r'page': page,
+      r'limit': limit,
+      r'status': status,
+    };
     final _headers = <String, dynamic>{};
     const Map<String, dynamic>? _data = null;
     final _options = _setStreamType<OrderListResModel>(
       Options(method: 'GET', headers: _headers, extra: _extra)
           .compose(
             _dio.options,
-            '/customer/orders?page=1&limit=20&status=ALL',
+            '/customer/orders',
             queryParameters: queryParameters,
             data: _data,
           )
@@ -473,16 +481,34 @@ class _ApiState implements ApiState {
   }
 
   @override
-  Future<InvoicesFetchedListResModel> invoiceList() async {
+  Future<InvoicesFetchedListResModel> invoiceList(
+    int page,
+    int limit, {
+    String status = 'all',
+    String orderType = 'all',
+    String from = '',
+    String to = '',
+    String search = '',
+    String sort = 'newest',
+  }) async {
     final _extra = <String, dynamic>{};
-    final queryParameters = <String, dynamic>{};
+    final queryParameters = <String, dynamic>{
+      r'page': page,
+      r'limit': limit,
+      r'status': status,
+      r'order_type': orderType,
+      r'from': from,
+      r'to': to,
+      r'search': search,
+      r'sort': sort,
+    };
     final _headers = <String, dynamic>{};
     const Map<String, dynamic>? _data = null;
     final _options = _setStreamType<InvoicesFetchedListResModel>(
       Options(method: 'GET', headers: _headers, extra: _extra)
           .compose(
             _dio.options,
-            '/customer/invoices?page=1&limit=20&status=all&order_type=all&from=&to=&search=&sort=newest',
+            '/customer/invoices',
             queryParameters: queryParameters,
             data: _data,
           )
@@ -529,16 +555,28 @@ class _ApiState implements ApiState {
   }
 
   @override
-  Future<TransactionsResModel> transactionsList() async {
+  Future<TransactionsResModel> transactionsList(
+    int page,
+    int limit, {
+    String kind = 'all',
+    String from = '',
+    String to = '',
+  }) async {
     final _extra = <String, dynamic>{};
-    final queryParameters = <String, dynamic>{};
+    final queryParameters = <String, dynamic>{
+      r'page': page,
+      r'limit': limit,
+      r'kind': kind,
+      r'from': from,
+      r'to': to,
+    };
     final _headers = <String, dynamic>{};
     const Map<String, dynamic>? _data = null;
     final _options = _setStreamType<TransactionsResModel>(
       Options(method: 'GET', headers: _headers, extra: _extra)
           .compose(
             _dio.options,
-            '/customer/transactions?page=1&limit=20&kind=all&from=&to=',
+            '/customer/transactions',
             queryParameters: queryParameters,
             data: _data,
           )
@@ -558,7 +596,7 @@ class _ApiState implements ApiState {
   @override
   Future<NotificationsResModel> notificationsList({
     int pageNo = 1,
-    int limit = 20,
+    int limit = 10,
   }) async {
     final _extra = <String, dynamic>{};
     final queryParameters = <String, dynamic>{
@@ -692,6 +730,87 @@ class _ApiState implements ApiState {
     late GenrateLensQrCodeResModel _value;
     try {
       _value = GenrateLensQrCodeResModel.fromJson(_result.data!);
+    } on Object catch (e, s) {
+      errorLogger?.logError(e, s, _options, response: _result);
+      rethrow;
+    }
+    return _value;
+  }
+
+  @override
+  Future<QrListResModel> getQrCodes(int pageNo, int limit) async {
+    final _extra = <String, dynamic>{};
+    final queryParameters = <String, dynamic>{r'pageNo': pageNo, r'limit': limit};
+    final _headers = <String, dynamic>{};
+    const Map<String, dynamic>? _data = null;
+    final _options = _setStreamType<QrListResModel>(
+      Options(method: 'GET', headers: _headers, extra: _extra)
+          .compose(
+            _dio.options,
+            '/customer/qr',
+            queryParameters: queryParameters,
+            data: _data,
+          )
+          .copyWith(baseUrl: _combineBaseUrls(_dio.options.baseUrl, baseUrl)),
+    );
+    final _result = await _dio.fetch<Map<String, dynamic>>(_options);
+    late QrListResModel _value;
+    try {
+      _value = QrListResModel.fromJson(_result.data!);
+    } on Object catch (e, s) {
+      errorLogger?.logError(e, s, _options, response: _result);
+      rethrow;
+    }
+    return _value;
+  }
+
+  @override
+  Future<QrResolveResModel> resolveQrCode(String qrId) async {
+    final _extra = <String, dynamic>{};
+    final queryParameters = <String, dynamic>{};
+    final _headers = <String, dynamic>{};
+    const Map<String, dynamic>? _data = null;
+    final _options = _setStreamType<QrResolveResModel>(
+      Options(method: 'GET', headers: _headers, extra: _extra)
+          .compose(
+            _dio.options,
+            '/customer/qr/resolve/${qrId}',
+            queryParameters: queryParameters,
+            data: _data,
+          )
+          .copyWith(baseUrl: _combineBaseUrls(_dio.options.baseUrl, baseUrl)),
+    );
+    final _result = await _dio.fetch<Map<String, dynamic>>(_options);
+    late QrResolveResModel _value;
+    try {
+      _value = QrResolveResModel.fromJson(_result.data!);
+    } on Object catch (e, s) {
+      errorLogger?.logError(e, s, _options, response: _result);
+      rethrow;
+    }
+    return _value;
+  }
+
+  @override
+  Future<QrDeleteResModel> deleteQrCode(String qrId) async {
+    final _extra = <String, dynamic>{};
+    final queryParameters = <String, dynamic>{};
+    final _headers = <String, dynamic>{};
+    const Map<String, dynamic>? _data = null;
+    final _options = _setStreamType<QrDeleteResModel>(
+      Options(method: 'DELETE', headers: _headers, extra: _extra)
+          .compose(
+            _dio.options,
+            '/customer/qr/${qrId}',
+            queryParameters: queryParameters,
+            data: _data,
+          )
+          .copyWith(baseUrl: _combineBaseUrls(_dio.options.baseUrl, baseUrl)),
+    );
+    final _result = await _dio.fetch<Map<String, dynamic>>(_options);
+    late QrDeleteResModel _value;
+    try {
+      _value = QrDeleteResModel.fromJson(_result.data!);
     } on Object catch (e, s) {
       errorLogger?.logError(e, s, _options, response: _result);
       rethrow;

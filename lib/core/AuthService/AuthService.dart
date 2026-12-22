@@ -20,6 +20,7 @@ import 'package:air_smart_lens/core/Data/responseModel/SearchPowerResModel.dart'
 import 'package:air_smart_lens/core/Data/BodyModel/sendOtpBodyModel.dart';
 import 'package:air_smart_lens/core/Data/BodyModel/verifyOtpBodyModel.dart';
 import 'package:air_smart_lens/core/Data/responseModel/GenrateLensQrCodeResModel.dart';
+import 'package:air_smart_lens/core/Data/responseModel/QrCodeResModel.dart';
 import 'package:air_smart_lens/core/Data/responseModel/InvoicesFetchedDetailsResModel.dart';
 import 'package:air_smart_lens/core/Data/responseModel/InvoicesFetchedListResModel.dart';
 import 'package:air_smart_lens/core/Data/responseModel/NotificationAllMarkReadResModel.dart' hide Data;
@@ -153,9 +154,10 @@ class AuthService {
     }
   }
 
-  Future<OrderListResModel> orderListData() async {
+  /// GET /customer/orders, all statuses, one page.
+  Future<OrderListResModel> orderListData({int page = 1, int limit = 10}) async {
     try {
-      final response = await api.orderList();
+      final response = await api.orderList(page, limit, 'ALL');
       return response;
     } catch (e) {
       rethrow;
@@ -286,9 +288,10 @@ class AuthService {
     }
   }
 
-  Future<InvoicesFetchedListResModel> invoiceListData() async {
+  /// GET /customer/invoices, newest first, one page.
+  Future<InvoicesFetchedListResModel> invoiceListData({int page = 1, int limit = 10}) async {
     try {
-      final response = await api.invoiceList();
+      final response = await api.invoiceList(page, limit);
       return response;
     } catch (e) {
       rethrow;
@@ -332,9 +335,10 @@ class AuthService {
     }
   }
 
-  Future<TransactionsResModel> transactionsData() async {
+  /// GET /customer/transactions, all kinds, one page.
+  Future<TransactionsResModel> transactionsData({int page = 1, int limit = 10}) async {
     try {
-      final response = await api.transactionsList();
+      final response = await api.transactionsList(page, limit);
       return response;
     } catch (e) {
       rethrow;
@@ -343,7 +347,7 @@ class AuthService {
 
   Future<NotificationsResModel> notificationsData({
     int pageNo = 1,
-    int limit = 20,
+    int limit = 10,
   }) async {
     try {
       final response = await api.notificationsList(pageNo: pageNo, limit: limit);
@@ -387,6 +391,8 @@ class AuthService {
     String? productId,
     String? eye,
     Rx? rx,
+    String? productLId,
+    Rx? rxL,
     num? sph,
     num? cyl,
     int? axis,
@@ -402,6 +408,8 @@ class AuthService {
                 (sph != null || cyl != null || axis != null || add != null
                     ? Rx(sph: sph, cyl: cyl, axis: axis, add: add)
                     : null),
+            productLId: productLId,
+            rxL: rxL,
             label: label,
           );
       final response = await api.generateLensQrCode(requestBody);
@@ -409,6 +417,21 @@ class AuthService {
     } catch (e) {
       rethrow;
     }
+  }
+
+  /// GET /customer/qr?pageNo=...&limit=...: lists the customer's saved QR codes.
+  Future<QrListResModel> getQrCodesData({int pageNo = 1, int limit = 20}) async {
+    return api.getQrCodes(pageNo, limit);
+  }
+
+  /// GET /customer/qr/resolve/{qrId}: resolves one QR code to its product and power.
+  Future<QrResolveResModel> resolveQrCodeData({required String qrId}) async {
+    return api.resolveQrCode(qrId);
+  }
+
+  /// DELETE /customer/qr/{qrId}: removes a saved QR code.
+  Future<QrDeleteResModel> deleteQrCodeData({required String qrId}) async {
+    return api.deleteQrCode(qrId);
   }
 
   /// POST /customer/search/power: the lenses that stock one eye's power.
@@ -491,12 +514,12 @@ class AuthService {
   }
 
   /// GET /customer/media: marketing posters and videos (both when [type] is null).
-  Future<MediaResModel> getMediaData({String? type, int page = 1, int limit = 20}) {
+  Future<MediaResModel> getMediaData({String? type, int page = 1, int limit = 10}) {
     return api.getMedia(type, page, limit);
   }
 
   /// GET /customer/credit-history: the ledger. [type] is 'DEBIT', 'CREDIT', or null for both.
-  Future<CreditHistoryResModel> getCreditHistory({int pageNo = 1, int size = 20, String? type}) {
+  Future<CreditHistoryResModel> getCreditHistory({int pageNo = 1, int size = 10, String? type}) {
     return api.getCreditHistory(pageNo, size, type);
   }
 

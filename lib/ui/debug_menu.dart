@@ -206,7 +206,7 @@ const explain = <String, String>{
       "Orders and their stage. The last stage customers see is 'Handed to courier', with the courier receipt photo (Q14). Invoices are PDFs (Q35). Any order can be repeated.",
   'account': 'Account: credit, invoices, language (English and Hindi, Q52), staff logins and their four switches, support.',
   'brands':
-      'All brands, filtered by lens type: the seven with brand cards first (photos from the client\'s brand set), then the rest of the price file with the lens art. Kopper X is a coating in the price file, so its page lists the lenses with that coating.',
+      'All brands (no lens-type filter): the seven with brand cards first (photos from the client\'s brand set), then the rest of the price file with the lens art. Kopper X is a coating in the price file, so its page lists the lenses with that coating.',
   'brand': 'One brand: its products by lens type. Tapping a product opens it with both ways to order.',
   'stocktype':
       'Step 1 of the stock path: My products at the top go straight to their ranges (the usual case for a shop restocking). Otherwise choose the lens type, the same three cards as the parcel path. The type also decides the grid: single vision is sphere × cylinder, KT and progressive are power × ADD.',

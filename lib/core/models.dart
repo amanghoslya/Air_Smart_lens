@@ -14,7 +14,9 @@ class PowerBlock {
   final double? cs;
   final bool cross;
   final int? ax;
-  const PowerBlock({required this.s, required this.c, this.ss, this.cs, this.cross = false, this.ax});
+  final double? addMin;
+  final double? addMax;
+  const PowerBlock({required this.s, required this.c, this.ss, this.cs, this.cross = false, this.ax, this.addMin, this.addMax});
 
   factory PowerBlock.fromJson(Map<String, dynamic> j) => PowerBlock(
         s: (j['s'] as List).map((e) => (e as num).toDouble()).toList(),
@@ -23,6 +25,8 @@ class PowerBlock {
         cs: (j['cs'] as num?)?.toDouble(),
         cross: jsTruthy(j['cross']),
         ax: (j['ax'] as num?)?.toInt(),
+        addMin: (j['addMin'] as num?)?.toDouble(),
+        addMax: (j['addMax'] as num?)?.toDouble(),
       );
 }
 

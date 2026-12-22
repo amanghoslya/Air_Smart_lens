@@ -1,5 +1,12 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../Screens/Browse_Screen/Provider/wishlistProvider.dart';
+import '../../Screens/Home_Screen/Provider/addToCartProvider.dart';
+import '../../Screens/Home_Screen/Provider/catalogProvider.dart';
+import '../../Screens/Home_Screen/Provider/productDetailsProvider.dart';
+import '../../core/AuthService/AuthServiceProvider.dart';
+import '../../core/Data/BodyModel/AddToCartBodyModel.dart';
 import '../../core/brands.dart';
 import '../../core/format.dart';
 import '../../core/models.dart';
@@ -8,87 +15,137 @@ import '../../core/search.dart';
 import '../../state/app_state.dart';
 import '../art.dart';
 import '../icons.dart';
+import '../lens3d.dart' show LoaderLens;
 import '../parts.dart';
 import '../power_grid.dart';
 import '../shell.dart';
 import '../theme.dart';
 import '../widgets.dart';
-import 'parcel_screens.dart' show typeName, CodeBadge;
+import 'parcel_screens.dart' show typeName, CodeBadge, sendToCart;
 import 'start_screens.dart' show PhotoCard;
 
 // ---------------------------------------------------------------- lens type
 
 ScreenView stockTypeScreen(BuildContext context, AppState s) {
-  final c = context.c;
-  const cards = [
-    (LensType.sv, 'max1_face', 'Single vision', 'Grid: sphere × cylinder'),
-    (LensType.kt, 'vishal1_face', 'KT', 'Grid: power × ADD'),
-    (LensType.prog, 'kopperx1_face', 'Progressive', 'Grid: power × ADD'),
-  ];
   return ScreenView([
     Hd('Bulk ordering', right: SearchBtn(onTap: s.stockSearch)),
-    const Sec('My products · straight to the ranges', margin: EdgeInsets.only(top: 4, bottom: 8)),
-    Strip(
-      gap: 10,
-      padding: const EdgeInsets.only(bottom: 4),
+    ApiStockTypeBody(s: s),
+  ]);
+}
+
+class ApiStockTypeBody extends ConsumerStatefulWidget {
+  final AppState s;
+  const ApiStockTypeBody({super.key, required this.s});
+
+  @override
+  ConsumerState<ApiStockTypeBody> createState() => _ApiStockTypeBodyState();
+}
+
+class _ApiStockTypeBodyState extends ConsumerState<ApiStockTypeBody> {
+  @override
+  void initState() {
+    super.initState();
+    Future.microtask(() {
+      if (!mounted) return;
+      final cat = ref.read(catalogProvider);
+      if (cat.lensTypes.isEmpty && !cat.isLoading) {
+        ref.read(catalogProvider.notifier).getCatalogData();
+      }
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.c;
+    final s = widget.s;
+    final cat = ref.watch(catalogProvider);
+    final wishItems = ref.watch(wishlistProvider).valueOrNull ?? const [];
+
+    final apiProducts = <Product>[
+      for (final w in wishItems)
+        if (w.id == null || s.wishApi[w.id!.trim()] != false)
+          s.registerApiProduct(wishlistCatalogItem(w), fallbackLensType: LensType.sv),
+    ];
+    if (apiProducts.isEmpty && cat.products.isNotEmpty) {
+      for (final el in cat.products.take(8)) {
+        final p = s.registerApiProduct(el, fallbackLensType: LensType.sv);
+        if (!p.rx) apiProducts.add(p);
+      }
+    }
+    final quickProducts = apiProducts.isNotEmpty
+        ? apiProducts.where((p) => !p.rx).take(8).toList()
+        : [for (final pid in s.data.meta.favs) s.product(pid)];
+
+    int countFor(String lt) {
+      for (final item in cat.lensTypes) {
+        if (appLensTypeOfApi(item.name) == lt && item.count != null) return item.count!;
+      }
+      return s.catalog.where((p) => p.ptype == lt).length;
+    }
+
+    const cards = [
+      (LensType.sv, 'max1_face', 'Single vision', 'Grid: sphere × cylinder'),
+      (LensType.kt, 'vishal1_face', 'KT', 'Grid: power × ADD'),
+      (LensType.prog, 'kopperx1_face', 'Progressive', 'Grid: power × ADD'),
+    ];
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        for (final pid in s.data.meta.favs)
-          () {
-            final p = s.product(pid);
-            return Pressable(
-              onTap: () => s.pickProduct(p.id),
-              child: Container(
-                width: 104,
-                height: 156,
-                padding: const EdgeInsets.fromLTRB(8, 8, 8, 10),
-                decoration: BoxDecoration(color: c.card, borderRadius: BorderRadius.circular(14), boxShadow: c.e1),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    ThumbBox(w: 88, h: 72, child: ProductArt(p)),
-                    const SizedBox(height: 6),
-                    Text(
-                      shortName(p),
-                      maxLines: 3,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, height: 1.2, color: c.ink),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(typeName[p.ptype]!, style: TextStyle(fontSize: 10.5, color: c.ink2)),
-                  ],
+        const Sec('My products · straight to the ranges', margin: EdgeInsets.only(top: 4, bottom: 8)),
+        Strip(
+          gap: 10,
+          padding: const EdgeInsets.only(bottom: 4),
+          children: [
+            for (final p in quickProducts)
+              Pressable(
+                onTap: () => s.pickProduct(p.id),
+                child: Container(
+                  width: 104,
+                  height: 162,
+                  padding: const EdgeInsets.fromLTRB(8, 8, 8, 10),
+                  decoration: BoxDecoration(color: c.card, borderRadius: BorderRadius.circular(14), boxShadow: c.e1),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      ThumbBox(w: 88, h: 72, child: ProductArt(p)),
+                      const SizedBox(height: 6),
+                      Expanded(
+                        child: Text(
+                          shortName(p),
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, height: 1.2, color: c.ink),
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(typeName[p.ptype] ?? p.ptype, style: TextStyle(fontSize: 10.5, color: c.ink2)),
+                    ],
+                  ),
                 ),
               ),
-            );
-          }(),
+          ],
+        ),
+        const Sec('Or choose the lens type'),
+        Gap([
+          for (final x in cards)
+            PhotoCard(
+              title: x.$3,
+              sub: x.$4,
+              count: '${countFor(x.$1)} products',
+              image: x.$2,
+              onTap: () => s.pickStockType(x.$1),
+            ),
+        ]),
       ],
-    ),
-    const Sec('Or choose the lens type'),
-    Gap([
-      for (final x in cards)
-        PhotoCard(title: x.$3, sub: x.$4, count: '${s.catalog.where((p) => p.ptype == x.$1).length} products', image: x.$2, onTap: () => s.pickStockType(x.$1)),
-    ]),
-  ]);
+    );
+  }
 }
 
 // ---------------------------------------------------------------- product
 
 ScreenView stockPickScreen(BuildContext context, AppState s) {
   final t = s.stype;
-  final q = s.q.trim();
-  var ps = s.catalog.where((p) => t == null || p.ptype == t).toList();
-  if (q.isNotEmpty) ps = ps.where((p) => lensMatch(p, q)).toList();
-  Widget prow(Product p) {
-    final fp = s.fromPrice(p);
-    return RowCard(
-      thumb: ThumbBox(child: ProductArt(p)),
-      title: shortName(p),
-      sub: '${typeName[p.ptype]} · ${p.lines.length} range${p.lines.length == 1 ? '' : 's'}${s.showPrice && fp != null ? ' · from ${money(fp)}' : ''}',
-      chevron: true,
-      onTap: () => s.pickProduct(p.id),
-    );
-  }
-
-  final groups = [for (final b in s.brands) (b, ps.where((p) => p.brand == b).toList())].where((g) => g.$2.isNotEmpty).toList();
   return ScreenView([
     Hd(t != null ? typeName[t]! : 'All products', right: const BagBtn()),
     Transform.translate(
@@ -107,59 +164,159 @@ ScreenView stockPickScreen(BuildContext context, AppState s) {
           ],
         ),
       ),
-    if (ps.isNotEmpty)
-      for (final g in groups) ...[
-        Sec('${bname(g.$1)} · ${g.$2.length}'),
-        Gap([for (final p in g.$2) prow(p)]),
-      ]
-    else
-      const EmptyState('No products', 'Try another word or lens type.'),
+    ApiStockPickBody(s: s),
   ]);
+}
+
+class ApiStockPickBody extends ConsumerWidget {
+  final AppState s;
+  const ApiStockPickBody({super.key, required this.s});
+
+  Widget _buildList(AppState s, List<Product> source) {
+    final q = s.q.trim();
+    var ps = source.where((p) => !p.rx && (s.stype == null || p.ptype == s.stype)).toList();
+    if (q.isNotEmpty) ps = ps.where((p) => lensMatch(p, q)).toList();
+
+    Widget prow(Product p) {
+      final fp = s.fromPrice(p);
+      return RowCard(
+        thumb: ThumbBox(child: ProductArt(p)),
+        title: shortName(p),
+        sub: '${typeName[p.ptype]} · ${p.lines.length} range${p.lines.length == 1 ? '' : 's'}${s.showPrice && fp != null ? ' · from ${money(fp)}' : ''}',
+        chevron: true,
+        onTap: () => s.pickProduct(p.id),
+      );
+    }
+
+    final seenBrands = <String>{};
+    final brandOrderList = <String>[
+      for (final b in s.brands)
+        if (ps.any((p) => p.brand == b) && seenBrands.add(b)) b,
+      ...({
+        for (final p in ps)
+          if (seenBrands.add(p.brand)) p.brand,
+      }.toList()
+        ..sort()),
+    ];
+    final groups = [
+      for (final b in brandOrderList) (b, ps.where((p) => p.brand == b).toList()),
+    ].where((g) => g.$2.isNotEmpty).toList();
+
+    if (ps.isEmpty) {
+      return const EmptyState('No products', 'Try another word or lens type.');
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (final g in groups) ...[
+          Sec('${bname(g.$1)} · ${g.$2.length}'),
+          Gap([for (final p in g.$2) prow(p)]),
+        ],
+      ],
+    );
+  }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final fallbackType = s.stype ?? LensType.sv;
+    final asyncCatalog = ref.watch(bulkCatalogProvider(s.stype ?? ''));
+
+    return asyncCatalog.when(
+      loading: () => const Padding(
+        padding: EdgeInsets.symmetric(vertical: 48),
+        child: Center(child: LoaderLens(size: 84)),
+      ),
+      error: (_, __) => _buildList(s, s.catalog),
+      data: (res) {
+        final items = res.data?.list ?? const [];
+        final apiList = [
+          for (final el in items) s.registerApiProduct(el, fallbackLensType: fallbackType),
+        ];
+        return _buildList(s, apiList.isNotEmpty ? apiList : s.catalog);
+      },
+    );
+  }
 }
 
 // ---------------------------------------------------------------- range
 
 ScreenView stockRangeScreen(BuildContext context, AppState s) {
-  final c = context.c;
   final pid = s.bulk.pid ?? s.data.meta.repeat;
   final p = s.product(pid);
   return ScreenView([
     const Hd('Choose a range', right: BagBtn()),
-    Padding(
-      padding: const EdgeInsets.only(bottom: 6),
-      child: RowCard(
-        thumb: ThumbBox(child: ProductArt(p)),
-        title: shortName(p),
-        sub: p.name,
-      ),
-    ),
-    const Sec('Stocked ranges'),
-    Gap([
-      for (var i = 0; i < p.lines.length; i++)
-        () {
-          final l = p.lines[i];
-          final st = s.stock.stockOf(p, i);
-          final dim = const ['na', 'soon', 'mto'].contains(st.state);
-          return RowCard(
-            dim: dim,
-            onTap: dim ? null : () => s.pickRange(i),
-            titleWidget: Text(
-              rg(l.range),
-              style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, color: c.ink, fontFeatures: kTabular),
-            ),
-            sub: '${l.read}${l.dia != null ? ' · ${l.dia} mm' : ''}',
-            extra: [
-              PriceLineText(
-                price: l.price != null && s.showPrice ? money(s.logic.tier(l.price!)) : '',
-                suffix: l.price != null && s.showPrice ? ' / pair' : '',
-                tag: StockTag(st),
-              ),
-            ],
-            chevron: true,
-          );
-        }(),
-    ]),
+    if (p.apiId != null && p.apiId!.trim().isNotEmpty)
+      ApiStockRangeBody(s: s, initialProduct: p)
+    else
+      _buildStockRangeBody(context, s, p),
   ]);
+}
+
+Widget _buildStockRangeBody(BuildContext context, AppState s, Product p) {
+  final c = context.c;
+  return Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      Padding(
+        padding: const EdgeInsets.only(bottom: 6),
+        child: RowCard(
+          thumb: ThumbBox(child: ProductArt(p)),
+          title: shortName(p),
+          sub: p.name,
+        ),
+      ),
+      const Sec('Stocked ranges'),
+      Gap([
+        for (var i = 0; i < p.lines.length; i++)
+          () {
+            final l = p.lines[i];
+            final st = s.stock.stockOf(p, i);
+            final dim = const ['na', 'soon', 'mto'].contains(st.state);
+            final displayPrice = l.price != null ? (p.apiId != null ? l.price! : s.logic.tier(l.price!)) : null;
+            return RowCard(
+              dim: dim,
+              onTap: dim ? null : () => s.pickRange(i),
+              titleWidget: Text(
+                rg(l.range),
+                style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, color: c.ink, fontFeatures: kTabular),
+              ),
+              sub: '${l.read}${l.dia != null ? ' · ${l.dia} mm' : ''}',
+              extra: [
+                PriceLineText(
+                  price: displayPrice != null && s.showPrice ? money(displayPrice) : '',
+                  suffix: displayPrice != null && s.showPrice ? ' / pair' : '',
+                  tag: StockTag(st),
+                ),
+              ],
+              chevron: true,
+            );
+          }(),
+      ]),
+    ],
+  );
+}
+
+class ApiStockRangeBody extends ConsumerWidget {
+  final AppState s;
+  final Product initialProduct;
+  const ApiStockRangeBody({super.key, required this.s, required this.initialProduct});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final asyncDetails = ref.watch(productDetailsProvider(initialProduct.apiId!));
+    return asyncDetails.when(
+      loading: () => const Padding(
+        padding: EdgeInsets.symmetric(vertical: 48),
+        child: Center(child: LoaderLens(size: 84)),
+      ),
+      error: (_, __) => _buildStockRangeBody(context, s, initialProduct),
+      data: (res) {
+        final d = res.data;
+        final p = d != null ? s.updateProductFromDetails(d, existing: initialProduct) : initialProduct;
+        return _buildStockRangeBody(context, s, p);
+      },
+    );
+  }
 }
 
 // ---------------------------------------------------------------- power grid
@@ -343,7 +500,8 @@ ScreenView gridScreen(BuildContext context, AppState s) {
       final allTot = all.fold<double>(0, (a, x) => a + AppState.bulkTot(x.$2));
       final val = all.fold<double>(0, (a, x) {
         final q = AppState.bulkTot(x.$2);
-        return a + (e == 'R' || e == 'L' ? q / 2 : q) * s.logic.tier(p.lines[x.$1].price ?? 0);
+        final unitPrice = p.apiId != null ? (p.lines[x.$1].price ?? 0) : s.logic.tier(p.lines[x.$1].price ?? 0);
+        return a + (e == 'R' || e == 'L' ? q / 2 : q) * unitPrice;
       });
       final nr = all.length;
       return Expanded(
@@ -377,10 +535,85 @@ ScreenView gridScreen(BuildContext context, AppState s) {
               ),
             ),
             const SizedBox(width: 12),
-            Btn(nr > 1 ? 'Add $nr ranges to cart' : 'Add to cart', expand: false, minWidth: 170, onTap: allTot > 0 ? s.addGrid : null),
+            _BulkAddBtn(
+              s: s,
+              p: p,
+              label: nr > 1 ? 'Add $nr ranges to cart' : 'Add to cart',
+              enabled: allTot > 0,
+            ),
           ],
         ),
       );
     }(),
+  );
+}
+
+class _BulkAddBtn extends ConsumerWidget {
+  final AppState s;
+  final Product p;
+  final String label;
+  final bool enabled;
+  const _BulkAddBtn({required this.s, required this.p, required this.label, required this.enabled});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    return Btn(
+      label,
+      expand: false,
+      minWidth: 170,
+      onTap: enabled ? () => addGridToCart(ref, s, p) : null,
+    );
+  }
+}
+
+/// Bulk grid Add to cart: sends every in-stock grid cell of an API product to
+/// POST /customer/order/add-to-cart with `order_type: 'bulk'`, then runs [AppState.addGrid].
+Future<void> addGridToCart(WidgetRef ref, AppState s, Product p) async {
+  if (s.bulkAll.isEmpty) return;
+  final rawId = p.apiId?.trim();
+  if (rawId == null || rawId.isEmpty) {
+    s.addGrid();
+    return;
+  }
+  if (rawId.contains('|')) {
+    s.toast('This lens cannot be ordered from the app yet.');
+    return;
+  }
+  final e = s.gEye;
+  final mul = e == 'H' ? uMul('H', s.unit) : 1;
+  final itemUnit = (e == 'H' && s.unit == 'pcs') || e == 'R' || e == 'L' ? 'piece' : 'pair';
+  final hasAxisAdd = p.ptype != LensType.sv;
+  final items = <AddToCartBodyItem>[];
+
+  for (final (li, gridMap) in s.bulkAll) {
+    gridMap.forEach((k, q) {
+      if (!(q > 0)) return;
+      if (s.stock.cellStock(p, li, k).state == 'zero') return;
+      final cellRx = s.logic.cellPower(p, k);
+      final rawQty = double.parse((q * mul).toStringAsFixed(1));
+      final quantity = rawQty == rawQty.roundToDouble() ? rawQty.toInt() : rawQty;
+      items.add(
+        AddToCartBodyItem(
+          productId: rawId,
+          sph: cellRx.sph,
+          cyl: cellRx.cyl,
+          axis: hasAxisAdd && cellRx.cyl != 0 ? cellRx.axis : null,
+          add: hasAxisAdd ? cellRx.add : null,
+          quantity: quantity,
+          unit: itemUnit,
+        ),
+      );
+    });
+  }
+
+  if (items.isEmpty) {
+    s.addGrid();
+    return;
+  }
+
+  await sendToCart(
+    s,
+    () => postCartItems(ref.read(authServiceProvider), items: items, unit: itemUnit, orderType: 'bulk'),
+    s.addGrid,
   );
 }

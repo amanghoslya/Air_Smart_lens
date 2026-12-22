@@ -11,6 +11,7 @@ import '../icons.dart';
 import '../lens3d.dart' show LoaderLens;
 import '../shell.dart';
 import '../theme.dart';
+import '../page_end_loader.dart';
 import '../widgets.dart';
 import 'invoice_detail_view_screen.dart';
 
@@ -88,8 +89,8 @@ class InvoicesScreenWidget extends ConsumerWidget {
           ),
         ],
       ),
-      data: (res) {
-        final invoices = res.data?.list ?? [];
+      data: (page) {
+        final invoices = page.items;
 
         if (invoices.isEmpty) {
           return Column(
@@ -169,6 +170,11 @@ class InvoicesScreenWidget extends ConsumerWidget {
                   ),
                 ),
             ]),
+            PageEndLoader(
+              hasMore: page.hasMore,
+              loading: page.loadingMore,
+              onLoadMore: () => ref.read(invoiceListProvider.notifier).loadMore(),
+            ),
             if (c.dark) const SizedBox.shrink(),
           ],
         );

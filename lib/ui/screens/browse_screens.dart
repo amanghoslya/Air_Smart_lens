@@ -6,7 +6,6 @@ import '../../core/Data/responseModel/getProfileResModel.dart';
 import '../../Screens/Home_Screen/Provider/brandsProvider.dart';
 import '../../Screens/Home_Screen/Provider/catalogProvider.dart';
 import '../../core/Data/responseModel/brandsResModel.dart';
-import '../../core/Data/responseModel/catalogResModel.dart' as catalog_res;
 import '../../core/brands.dart';
 import '../../core/format.dart';
 import '../../core/models.dart';
@@ -170,18 +169,11 @@ class AccountScreenWidget extends ConsumerWidget {
 
 // ---------------------------------------------------------------- brands
 
+/// Every brand, no lens-type chips (removed 18 Dec 2026: the screen lists all brands).
 ScreenView brandsScreen(BuildContext context, AppState s) {
-  final f = s.bfilter;
   return ScreenView([
     Hd(s.tr('Brands'), right: SearchBtn(onTap: s.toSearch)),
-    Strip(
-      bleed: false,
-      children: [
-        for (final x in const [('All', 'All'), (LensType.sv, 'Single vision'), (LensType.kt, 'KT'), (LensType.prog, 'Progressive')])
-          ChipBtn(x.$2, on: f == x.$1, onTap: () => s.setBrandFilter(x.$1)),
-      ],
-    ),
-    const SizedBox(height: 12),
+    const SizedBox(height: 4),
     ApiBrandsGrid(s: s),
   ]);
 }
@@ -190,34 +182,9 @@ class ApiBrandsGrid extends ConsumerWidget {
   final AppState s;
   const ApiBrandsGrid({super.key, required this.s});
 
-  static String _normBrand(String? v) => (v ?? '').trim().toLowerCase().replaceAll(RegExp(r'[\s_-]'), '');
-
-  static Map<String, int> _brandCountsFromCatalog(catalog_res.CatalogResModel res) {
-    final counts = <String, int>{};
-    final items = res.data?.list ?? const <catalog_res.ListElement>[];
-    final hasMore = res.data?.hasNextPage == true;
-
-    if (!hasMore || (res.data?.facets?.brands ?? const <catalog_res.BrandElement>[]).isEmpty) {
-      for (final el in items) {
-        final key = _normBrand(el.brand);
-        if (key.isEmpty) continue;
-        counts[key] = (counts[key] ?? 0) + 1;
-      }
-      return counts;
-    }
-
-    for (final b in res.data?.facets?.brands ?? const <catalog_res.BrandElement>[]) {
-      final key = _normBrand(b.name);
-      if (key.isEmpty) continue;
-      counts[key] = b.count ?? 0;
-    }
-    return counts;
-  }
-
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final c = context.c;
-    final f = s.bfilter;
 
     List<BrandItem> localBrands() => [
           for (final b in s.brands)
@@ -253,24 +220,9 @@ class ApiBrandsGrid extends ConsumerWidget {
           },
         );
 
-    Widget buildGrid(List<BrandItem> rawList, {Map<String, int>? apiFilterCounts, bool useLocalFallback = false}) {
-      final items = rawList.where((item) {
-        if (f == 'All') return true;
-        if (apiFilterCounts != null) {
-          final kName = _normBrand(item.name);
-          final kKey = _normBrand(item.key);
-          final cnt = apiFilterCounts[kName] ?? apiFilterCounts[kKey] ?? 0;
-          return cnt > 0;
-        }
-        if (useLocalFallback) {
-          final ps = brandProducts(item.key, s.catalog);
-          return ps.any((p) => p.ptype == f);
-        }
-        return true;
-      }).toList();
-
+    Widget buildGrid(List<BrandItem> items, {bool useLocalFallback = false}) {
       if (items.isEmpty) {
-        return const Muted('No brands found for this filter.', margin: EdgeInsets.only(top: 24));
+        return const Muted('No brands found.', margin: EdgeInsets.only(top: 24));
       }
 
       return LayoutBuilder(
@@ -286,7 +238,6 @@ class ApiBrandsGrid extends ConsumerWidget {
                   child: _BrandCard(
                     s: s,
                     item: item,
-                    dynamicCount: apiFilterCounts != null ? (apiFilterCounts[_normBrand(item.name)] ?? apiFilterCounts[_normBrand(item.key)]) : null,
                     useLocalFallback: useLocalFallback,
                   ),
                 ),
@@ -296,26 +247,10 @@ class ApiBrandsGrid extends ConsumerWidget {
       );
     }
 
-    final brandsAsync = ref.watch(brandsProvider);
-    final filterAsync = f == 'All' ? null : ref.watch(lensOptionsProvider(f));
-
-    return brandsAsync.when(
+    return ref.watch(brandsProvider).when(
       loading: skeleton,
       error: (e, st) => buildGrid(localBrands(), useLocalFallback: true),
-      data: (list) {
-        final rawList = list.isEmpty ? localBrands() : list;
-        if (filterAsync == null) {
-          return buildGrid(rawList, useLocalFallback: list.isEmpty);
-        }
-        return filterAsync.when(
-          loading: skeleton,
-          error: (e, st) => buildGrid(rawList, useLocalFallback: true),
-          data: (res) => buildGrid(
-            rawList,
-            apiFilterCounts: _brandCountsFromCatalog(res),
-          ),
-        );
-      },
+      data: (list) => list.isEmpty ? buildGrid(localBrands(), useLocalFallback: true) : buildGrid(list),
     );
   }
 }
@@ -323,12 +258,10 @@ class ApiBrandsGrid extends ConsumerWidget {
 class _BrandCard extends StatelessWidget {
   final AppState s;
   final BrandItem item;
-  final int? dynamicCount;
   final bool useLocalFallback;
   const _BrandCard({
     required this.s,
     required this.item,
-    this.dynamicCount,
     this.useLocalFallback = false,
   });
 
@@ -357,14 +290,11 @@ class _BrandCard extends StatelessWidget {
     }
 
     String countLabel;
-    if (dynamicCount != null) {
-      countLabel = '$dynamicCount ${s.bfilter == 'All' ? (dynamicCount == 1 ? 'lens' : 'lenses') : typeName[s.bfilter]}';
-    } else if (!useLocalFallback && item.productCount != null) {
+    if (!useLocalFallback && item.productCount != null) {
       final n = item.productCount!;
       countLabel = '$n product${n == 1 ? '' : 's'}';
     } else if (ps.isNotEmpty) {
-      final count = ps.where((p) => s.bfilter == 'All' || p.ptype == s.bfilter).length;
-      countLabel = '$count ${s.bfilter == 'All' ? 'lenses' : typeName[s.bfilter]}';
+      countLabel = '${ps.length} lenses';
     } else {
       final n = item.productCount ?? 0;
       countLabel = '$n product${n == 1 ? '' : 's'}';
@@ -543,6 +473,43 @@ class ApiBrandScreenView extends ConsumerStatefulWidget {
 
 class _ApiBrandScreenViewState extends ConsumerState<ApiBrandScreenView> {
   bool _loadedOnce = false;
+  ScrollPosition? _pos;
+
+  /// The query whose list is on screen ('All' or the open tab); scrolling to the end loads its next page.
+  BrandCatalogQuery? _shown;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final p = Scrollable.maybeOf(context)?.position;
+    if (_pos != p) {
+      _pos?.removeListener(_onScroll);
+      _pos?.isScrollingNotifier.removeListener(_onScroll);
+      _pos = p;
+      _pos?.addListener(_onScroll);
+      _pos?.isScrollingNotifier.addListener(_onScroll);
+    }
+  }
+
+  @override
+  void dispose() {
+    _pos?.removeListener(_onScroll);
+    _pos?.isScrollingNotifier.removeListener(_onScroll);
+    super.dispose();
+  }
+
+  /// Loads the next page only while the user scrolls near the end; never by itself.
+  void _onScroll() {
+    final p = _pos;
+    final q = _shown;
+    if (p == null || q == null || !p.hasContentDimensions || !p.isScrollingNotifier.value) return;
+    if (p.pixels >= p.maxScrollExtent - 300) {
+      ref.read(brandCatalogProvider(q).notifier).loadMore();
+    }
+  }
+
+  /// Notes which list is on screen, so scrolling loads that list's next page.
+  void _setShown(BrandCatalogQuery q) => _shown = q;
 
   String _cardTitle(Product p) {
     if (p.apiId != null && p.name.trim().isNotEmpty) return p.name.trim();
@@ -592,9 +559,15 @@ class _ApiBrandScreenViewState extends ConsumerState<ApiBrandScreenView> {
     );
   }
 
-  Widget _buildTabBar(BuildContext context, List<Product> allProducts, List<String> types, String tab) {
+  /// A tab's name: the app's name for its lens type, or the catalog's own name for a type the app has no name
+  /// for ('RX').
+  static String _tabName(String t) => t == 'All' ? 'All lenses' : (typeName[t] ?? t);
+
+  /// The lens type to give a lens from tab [tab] when the catalog's own type is not one of the app's.
+  static String _fallbackType(String tab) => LensType.all.contains(tab) ? tab : LensType.sv;
+
+  Widget _buildTabBar(BuildContext context, List<String> types, String tab, int? Function(String t) countOf) {
     final c = context.c;
-    int countFor(String t) => t == 'All' ? allProducts.length : allProducts.where((p) => p.ptype == t).length;
 
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 12),
@@ -615,7 +588,7 @@ class _ApiBrandScreenViewState extends ConsumerState<ApiBrandScreenView> {
                     border: Border(bottom: BorderSide(color: tab == t ? c.ink : Colors.transparent, width: 2)),
                   ),
                   child: Text(
-                    '${t == 'All' ? 'All lenses' : typeName[t]!} (${countFor(t)})',
+                    '${_tabName(t)}${countOf(t) == null ? '' : ' (${countOf(t)})'}',
                     style: TextStyle(fontSize: 13, color: tab == t ? c.ink : c.ink2, fontWeight: tab == t ? FontWeight.w600 : FontWeight.w400),
                   ),
                 ),
@@ -634,8 +607,14 @@ class _ApiBrandScreenViewState extends ConsumerState<ApiBrandScreenView> {
     required List<String> types,
     required String tab,
     bool listLoading = false,
+    bool loadingMore = false,
+    int? listTotal,
+    int? Function(String t)? countOf,
   }) {
     final c = context.c;
+    final n = listTotal ?? show.length;
+    // Without counts from the API (the local catalog): counted from that catalog.
+    final count = countOf ?? (String t) => t == 'All' ? allProducts.length : allProducts.where((p) => p.ptype == t).length;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -645,7 +624,7 @@ class _ApiBrandScreenViewState extends ConsumerState<ApiBrandScreenView> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              _buildTabBar(context, allProducts, types, tab),
+              _buildTabBar(context, types, tab, count),
               if (listLoading)
                 const Padding(
                   padding: EdgeInsets.symmetric(vertical: 48),
@@ -657,13 +636,18 @@ class _ApiBrandScreenViewState extends ConsumerState<ApiBrandScreenView> {
                 Padding(
                   padding: const EdgeInsets.only(bottom: 8),
                   child: Text(
-                    '${show.length} ${tab == 'All' ? (show.length == 1 ? 'lens' : 'lenses') : '${typeName[tab]!.toLowerCase()} ${show.length == 1 ? 'lens' : 'lenses'}'}',
+                    '$n ${tab == 'All' ? (n == 1 ? 'lens' : 'lenses') : '${typeName[tab]?.toLowerCase() ?? tab} ${n == 1 ? 'lens' : 'lenses'}'}',
                     style: AppText.small(c),
                   ),
                 ),
                 Gap([
                   for (final p in show) BrandProductCard(p, _cardTitle(p)),
                 ]),
+                if (loadingMore)
+                  const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 20),
+                    child: Center(child: LoaderLens(size: 56)),
+                  ),
               ],
             ],
           ),
@@ -680,6 +664,8 @@ class _ApiBrandScreenViewState extends ConsumerState<ApiBrandScreenView> {
     final displayName = info?.name?.trim().isNotEmpty == true ? info!.name!.trim() : bname(b);
     final allQuery = (brandKey: b, brandName: displayName, appLensType: 'All');
     final allAsync = ref.watch(brandCatalogProvider(allQuery));
+    // Loads alongside the first page: how many of the brand's lenses the catalog has of each type.
+    final typeCounts = ref.watch(brandTypeCountsProvider((brandKey: b, brandName: displayName))).valueOrNull;
 
     return allAsync.when(
       loading: () => _buildFullScreenLoader(context),
@@ -698,17 +684,30 @@ class _ApiBrandScreenViewState extends ConsumerState<ApiBrandScreenView> {
           tab: tab,
         );
       },
-      data: (allRes) {
-        final allItems = allRes.data?.list ?? const <catalog_res.ListElement>[];
+      data: (allPage) {
         final allProducts = [
-          for (final el in allItems) s.registerApiProduct(el, fallbackLensType: LensType.sv),
+          for (final el in allPage.items) s.registerApiProduct(el, fallbackLensType: LensType.sv),
         ];
-        final types = ['All', ...LensType.all.where((t) => allProducts.any((p) => p.ptype == t))];
+        // One tab per lens type the brand has, with the catalog's count. Until the counts arrive (or if they
+        // fail) only "All lenses", plus the tab already open, without a count: the lenses' own types can't be
+        // used, since a type the app has no key for (RX) is read as single vision.
+        int? countOf(String t) {
+          if (t == 'All') return allPage.total;
+          for (final x in typeCounts ?? const <BrandTypeCount>[]) {
+            if (x.tab == t) return x.count;
+          }
+          return null;
+        }
+
+        final types = typeCounts != null
+            ? ['All', for (final x in typeCounts) x.tab]
+            : ['All', if (s.btab != 'All') s.btab];
         final tab = types.contains(s.btab) ? s.btab : 'All';
-        final heroCount = info?.productCount ?? allRes.data?.total ?? allProducts.length;
+        final heroCount = info?.productCount ?? allPage.total ?? allProducts.length;
 
         if (tab == 'All') {
           _loadedOnce = true;
+          _setShown(allQuery);
           return _buildLoadedPage(
             context,
             heroCount: heroCount,
@@ -716,6 +715,9 @@ class _ApiBrandScreenViewState extends ConsumerState<ApiBrandScreenView> {
             show: allProducts,
             types: types,
             tab: tab,
+            loadingMore: allPage.isLoadMore,
+            listTotal: allPage.total,
+            countOf: countOf,
           );
         }
 
@@ -733,6 +735,7 @@ class _ApiBrandScreenViewState extends ConsumerState<ApiBrandScreenView> {
               types: types,
               tab: tab,
               listLoading: true,
+              countOf: countOf,
             );
           },
           error: (_, __) {
@@ -745,14 +748,13 @@ class _ApiBrandScreenViewState extends ConsumerState<ApiBrandScreenView> {
               show: filtered,
               types: types,
               tab: tab,
+              countOf: countOf,
             );
           },
-          data: (tabRes) {
+          data: (tabPage) {
             _loadedOnce = true;
-            final tabItems = tabRes.data?.list ?? const <catalog_res.ListElement>[];
-            final tabProducts = tabItems.isNotEmpty
-                ? [for (final el in tabItems) s.registerApiProduct(el, fallbackLensType: tab)]
-                : allProducts.where((p) => p.ptype == tab).toList();
+            _setShown(tabQuery);
+            final tabProducts = [for (final el in tabPage.items) s.registerApiProduct(el, fallbackLensType: _fallbackType(tab))];
             return _buildLoadedPage(
               context,
               heroCount: heroCount,
@@ -760,6 +762,9 @@ class _ApiBrandScreenViewState extends ConsumerState<ApiBrandScreenView> {
               show: tabProducts,
               types: types,
               tab: tab,
+              loadingMore: tabPage.isLoadMore,
+              listTotal: tabPage.total,
+              countOf: countOf,
             );
           },
         );

@@ -9,6 +9,7 @@ import '../state/app_scope.dart';
 import '../state/app_state.dart';
 import 'art.dart';
 import 'icons.dart';
+import 'qr_sheet.dart' show showProductQrSheet;
 import 'sheets.dart';
 import 'theme.dart';
 import 'widgets.dart';
@@ -131,6 +132,17 @@ class _QrPainter extends CustomPainter {
 /// shares an A6 PDF (save it, print it, send it on WhatsApp).
 void showQrSheet(BuildContext context, String code) {
   final s = AppScope.read(context);
+  final parsed = s.logic.parseScan(code);
+  if (parsed.ok && parsed.p != null && parsed.p!.apiId != null && parsed.p!.apiId!.trim().isNotEmpty) {
+    showProductQrSheet(
+      context,
+      parsed.p!,
+      initialRx: parsed.rx,
+      initialRxL: parsed.rxL,
+      initialEye: parsed.eye,
+    );
+    return;
+  }
   final i = s.qrInfo(code);
   if (i == null) return;
   s.rememberQR(code);

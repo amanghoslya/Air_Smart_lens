@@ -5,6 +5,7 @@ import '../../Screens/Home_Screen/Provider/OrderListProvider.dart';
 import '../../Screens/Home_Screen/Provider/checkoutProvider.dart';
 import '../../core/AuthService/AuthServiceProvider.dart';
 import '../../core/Data/responseModel/OrderListResModel.dart' hide Data;
+import '../../core/Network/paged_list.dart';
 import 'order_detail_view_screen.dart';
 
 import '../../core/brands.dart';
@@ -21,6 +22,7 @@ import '../parts.dart';
 import '../sheets.dart';
 import '../shell.dart';
 import '../theme.dart';
+import '../page_end_loader.dart';
 import '../widgets.dart';
 import 'parcel_screens.dart' show typeName;
 
@@ -611,6 +613,9 @@ class PlaceOrderBtn extends ConsumerWidget {
       s.finishPlaced(number: number);
     } catch (e) {
       s.hideLoader();
+      if (e is CheckoutException && e.savedForLater) {
+        s.moveGroupToSaved(s.checkoutGroup);
+      }
       s.toast(checkoutErrorText(e));
     }
   }
@@ -777,6 +782,23 @@ ScreenView placedScreen(BuildContext context, AppState s) {
 
 // ---------------------------------------------------------------- orders
 
+const Set<String> _cancellableOrderStatuses = {
+  'PLACED',
+  'RECEIVED',
+  'AWAITING_STOCK',
+  'AVAILABILITY_CHECKED',
+  'CONFIRMED',
+  'PICKING',
+};
+
+/// Orders can only be cancelled up to `PICKING`; from `PACKING` onwards
+/// (`PACKING`, `DISPATCHED`, `DELIVERED`, `CANCELLED`), cancellation is disallowed.
+bool canCancelOrderStatus(String? status, {bool isDeleted = false}) {
+  if (isDeleted) return false;
+  final normalized = (status ?? '').trim().toUpperCase().replaceAll(' ', '_');
+  return _cancellableOrderStatuses.contains(normalized);
+}
+
 ScreenView ordersScreen(BuildContext context, AppState s) => ScreenView([
       OrdersScreenWidget(s: s),
     ]);
@@ -851,17 +873,17 @@ class OrdersScreenWidget extends ConsumerWidget {
           ),
         ],
       ),
-      data: (res) => _buildOrdersList(context, ref, res.data?.list),
+      data: (page) => _buildOrdersList(context, ref, page),
     );
   }
 
   Widget _buildOrdersList(
     BuildContext context,
     WidgetRef ref,
-    List<ListElement>? apiOrders,
+    PagedList<OrderListResModel, ListElement> page,
   ) {
     final c = context.c;
-    final orders = apiOrders ?? [];
+    final orders = page.items;
 
     if (orders.isEmpty) {
       return Column(
@@ -889,6 +911,11 @@ class OrdersScreenWidget extends ConsumerWidget {
         Gap([
           for (final o in orders) _buildApiOrderCard(context, ref, o, c),
         ]),
+        PageEndLoader(
+          hasMore: page.hasMore,
+          loading: page.loadingMore,
+          onLoadMore: () => ref.read(orderListProvider.notifier).loadMore(),
+        ),
       ],
     );
   }
@@ -1152,7 +1179,7 @@ class OrdersScreenWidget extends ConsumerWidget {
                   'Invoice PDF',
                   onTap: () => s.info('Invoice PDF opens here, ready to share'),
                 ),
-                if (!isCancelled)
+                if (canCancelOrderStatus(o.status, isDeleted: o.isDeleted == true))
                   GestureDetector(
                     onTap: () => _showCancelOrderDialog(context, ref, o),
                     child: Container(
@@ -1661,6 +1688,7 @@ class OrdersScreenWidget extends ConsumerWidget {
   }
 
   void _showCancelOrderDialog(BuildContext context, WidgetRef ref, ListElement o) {
+    if (!canCancelOrderStatus(o.status, isDeleted: o.isDeleted == true)) return;
     final c = context.c;
     final isDark = c.dark;
     final orderNum = (o.orderNumber != null && o.orderNumber!.isNotEmpty)

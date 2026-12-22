@@ -1,4 +1,5 @@
 import 'package:air_smart_lens/core/Data/BodyModel/GenrateLensQrCodeBodyModel.dart';
+import 'package:air_smart_lens/core/Data/responseModel/QrCodeResModel.dart';
 import 'package:air_smart_lens/core/Data/BodyModel/ProfileUpdateBodyModel.dart';
 import 'package:air_smart_lens/core/Data/BodyModel/SearchPowerBodyModel.dart';
 import 'package:air_smart_lens/core/Data/BodyModel/AddToCartBodyModel.dart';
@@ -77,8 +78,12 @@ abstract class ApiState {
   @POST('/customer/order/checkout')
   Future<CheckoutResModel> checkout(@Body() CheckoutBodyModel body);
 
-  @GET("/customer/orders?page=1&limit=20&status=ALL")
-  Future<OrderListResModel> orderList();
+  @GET('/customer/orders')
+  Future<OrderListResModel> orderList(
+    @Query('page') int page,
+    @Query('limit') int limit,
+    @Query('status') String status,
+  );
 
   @GET("/customer/order/{id}")
   Future<OrderDetailsResModel> orderDetails(@Path("id") String id);
@@ -106,19 +111,34 @@ abstract class ApiState {
     @Body() StockDecisionBodyModel body,
   );
 
-  @GET("/customer/invoices?page=1&limit=20&status=all&order_type=all&from=&to=&search=&sort=newest")
-  Future<InvoicesFetchedListResModel> invoiceList();
+  @GET('/customer/invoices')
+  Future<InvoicesFetchedListResModel> invoiceList(
+    @Query('page') int page,
+    @Query('limit') int limit, {
+    @Query('status') String status = 'all',
+    @Query('order_type') String orderType = 'all',
+    @Query('from') String from = '',
+    @Query('to') String to = '',
+    @Query('search') String search = '',
+    @Query('sort') String sort = 'newest',
+  });
 
   @GET("/customer/invoices/{id}")
   Future<InvoicesFetchedDetailsResModel> invoiceFetchedDetails(@Path("id") String id);
 
-  @GET("/customer/transactions?page=1&limit=20&kind=all&from=&to=")
-  Future<TransactionsResModel> transactionsList();
+  @GET('/customer/transactions')
+  Future<TransactionsResModel> transactionsList(
+    @Query('page') int page,
+    @Query('limit') int limit, {
+    @Query('kind') String kind = 'all',
+    @Query('from') String from = '',
+    @Query('to') String to = '',
+  });
 
   @GET('/customer/notifications/list')
   Future<NotificationsResModel> notificationsList({
     @Query('pageNo') int pageNo = 1,
-    @Query('limit') int limit = 20,
+    @Query('limit') int limit = 10,
   });
 
   @GET('/customer/notifications/unread-count')
@@ -134,6 +154,18 @@ abstract class ApiState {
   Future<GenrateLensQrCodeResModel> generateLensQrCode(
     @Body() GenrateLensQrCodeBodyModel body,
   );
+
+  @GET('/customer/qr')
+  Future<QrListResModel> getQrCodes(
+    @Query('pageNo') int pageNo,
+    @Query('limit') int limit,
+  );
+
+  @GET('/customer/qr/resolve/{qrId}')
+  Future<QrResolveResModel> resolveQrCode(@Path('qrId') String qrId);
+
+  @DELETE('/customer/qr/{qrId}')
+  Future<QrDeleteResModel> deleteQrCode(@Path('qrId') String qrId);
 
   @GET('/customer/wishlist')
   Future<WishlistFetchedResModel> getWishlist();

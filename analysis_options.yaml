@@ -13,6 +13,7 @@ analyzer:
     - lib/widgets/**
     - android/**
     - windows/**
+    - macos/**
 
 linter:
   rules:

@@ -48,4 +48,34 @@ class CheckoutResModel {
     if (d is List) return d.isEmpty ? null : pick(d.first) ?? (d.first is Map ? pick((d.first as Map)['order']) : null);
     return pick(d) ?? (d is Map ? pick(d['order']) : null);
   }
+
+  /// The placed order's `_id`, or null when no order was created.
+  String? get orderId {
+    String? pickId(dynamic m) {
+      if (m is! Map) return null;
+      for (final k in const ['_id', 'id', 'order_id', 'orderId']) {
+        final v = m[k]?.toString().trim() ?? '';
+        if (v.isNotEmpty) return v;
+      }
+      return null;
+    }
+
+    final d = data;
+    if (d is List) return d.isEmpty ? null : pickId(d.first) ?? (d.first is Map ? pickId((d.first as Map)['order']) : null);
+    return pickId(d) ?? (d is Map ? pickId(d['order']) : null);
+  }
+
+  /// True when the server moved the lines to `saved_for_later` instead of placing an order.
+  bool get hasSavedForLater {
+    final d = data;
+    if (d is! Map) return false;
+    final sfl = d['saved_for_later'];
+    if (sfl is! Map) return false;
+    final lines = sfl['lines'];
+    final items = sfl['items'];
+    return (lines is num && lines > 0) || (items is List && items.isNotEmpty);
+  }
+
+  /// True when the server returned without creating an order (e.g. code 1200 / nothing in stock).
+  bool get noOrderPlaced => orderNumber == null && orderId == null && (code == 1200 || hasSavedForLater);
 }

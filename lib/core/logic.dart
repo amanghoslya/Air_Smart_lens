@@ -97,11 +97,17 @@ class LensLogic {
     return d <= 5;
   }
 
+  bool addOk(Product p, PowerBlock b, Rx rx) {
+    if (p.ptype == LensType.sv) return true;
+    final lo = b.addMin ?? 1.0;
+    final hi = b.addMax ?? 3.0;
+    return rx.add >= lo - eps && rx.add <= hi + eps;
+  }
+
   bool lineMatches(Product p, int li, Rx rx) {
     final l = p.lines[li];
     if (l.boxes.isEmpty) return false;
-    if (p.ptype != LensType.sv && !(rx.add >= 1 - eps && rx.add <= 3 + eps)) return false;
-    return l.boxes.any((b) => blockHas(b, rx.sph, rx.cyl) && axisOk(p, b, rx));
+    return l.boxes.any((b) => blockHas(b, rx.sph, rx.cyl) && axisOk(p, b, rx) && addOk(p, b, rx));
   }
 
   int exactLine(Product p, Rx rx) {
@@ -157,33 +163,38 @@ class LensLogic {
 
   /// RX progressive (made to order): the price file now gives each RX range's powers (2 Nov).
   int mtoLine(Product p, Rx rx) {
-    if (!(rx.add >= 1 - eps && rx.add <= 3 + eps)) return -1;
     for (var i = 0; i < p.lines.length; i++) {
-      if (p.lines[i].boxes.any((b) => blockHas(b, rx.sph, rx.cyl) && axisOk(p, b, rx))) return i;
+      if (p.lines[i].boxes.any((b) => blockHas(b, rx.sph, rx.cyl) && axisOk(p, b, rx) && addOk(p, b, rx))) return i;
     }
     return -1;
   }
 
   StockStatus pairStock(Match x) => StockStatus.worst(stock.stockOf(x.p, x.li), stock.stockOf(x.p, x.liL));
 
+  /// Matches a single [Product] against the requested right (and optional left) power.
+  Match? matchProduct(Product p, Rx rx, Rx? rxL) {
+    if (p.rx) {
+      Rx ax(Rx r) => r.copyWith(axis: round10(r.axis));
+      final li = mtoLine(p, rx);
+      final liL = rxL != null ? mtoLine(p, rxL) : li;
+      if (li >= 0 && liL >= 0) {
+        return Match(p: p, li: li, liL: liL, uR: ax(rx), uL: rxL != null ? ax(rxL) : null, mto: true);
+      }
+      return null;
+    }
+    final r = fitLine(p, rx);
+    if (r == null) return null;
+    final l = rxL != null ? fitLine(p, rxL) : r;
+    if (l == null) return null;
+    return Match(p: p, li: r.li, liL: l.li, uR: r.rx, uL: rxL != null ? l.rx : null, dR: r.diff, dL: l.diff, diff: r.diff || l.diff);
+  }
+
   List<Match> matchProducts(String lt, Rx rx, Rx? rxL) {
     final out = <Match>[];
     for (final p in catalog) {
       if (p.ptype != lt) continue;
-      if (p.rx) {
-        Rx ax(Rx r) => r.copyWith(axis: round10(r.axis));
-        final li = mtoLine(p, rx);
-        final liL = rxL != null ? mtoLine(p, rxL) : li;
-        if (li >= 0 && liL >= 0) {
-          out.add(Match(p: p, li: li, liL: liL, uR: ax(rx), uL: rxL != null ? ax(rxL) : null, mto: true));
-        }
-        continue;
-      }
-      final r = fitLine(p, rx);
-      if (r == null) continue;
-      final l = rxL != null ? fitLine(p, rxL) : r;
-      if (l == null) continue;
-      out.add(Match(p: p, li: r.li, liL: l.li, uR: r.rx, uL: rxL != null ? l.rx : null, dR: r.diff, dL: l.diff, diff: r.diff || l.diff));
+      final m = matchProduct(p, rx, rxL);
+      if (m != null) out.add(m);
     }
     int grp(Match x) => x.mto
         ? 2
@@ -379,7 +390,7 @@ class LensLogic {
       li: li,
       qty: e == 'P' ? qty : qty / 2,
       cells: grid.length,
-      price: tier(l.price ?? 0).toDouble(),
+      price: (p.apiId != null ? (l.price ?? 0) : tier(l.price ?? 0)).toDouble(),
       list: l.price ?? 0,
       stock: anyZero ? 'zero' : 'in',
       grid: Map.of(grid),
@@ -654,7 +665,9 @@ class LensLogic {
       return const ScanResult.error('This is not a Vishal lens code.');
     }
     final id = int.tryParse(t[1]) ?? 0;
-    if (id < 1 || id > catalog.length) return const ScanResult.error('This lens is no longer in the catalogue.');
+    if (!extraProducts.containsKey(id) && (id < 1 || id > catalog.length)) {
+      return const ScanResult.error('This lens is no longer in the catalogue.');
+    }
     final p = product(id);
     ({int li, Rx rx}) grp(int i) {
       final ax = double.parse(t[i + 3]).toInt(), ad = double.parse(t[i + 4]);

@@ -383,8 +383,16 @@ class _PreorderSheetState extends State<_PreorderSheet> {
   }
 }
 
-/// Confirmation popup dialog for signing out.
-Future<bool?> showSignOutDialog(BuildContext context, AppState s) {
+/// Reusable Yes/No confirmation popup dialog.
+Future<bool?> showConfirmDialog(
+  BuildContext context, {
+  required IconData icon,
+  required String title,
+  required String message,
+  Color accent = const Color(0xFFEF4444),
+  String noLabel = 'No',
+  String yesLabel = 'Yes',
+}) {
   final c = context.c;
   return showDialog<bool>(
     context: context,
@@ -405,19 +413,16 @@ Future<bool?> showSignOutDialog(BuildContext context, AppState s) {
               width: 56,
               height: 56,
               decoration: BoxDecoration(
-                color: const Color(0xFFEF4444).withValues(alpha: 0.12),
+                color: accent.withValues(alpha: 0.12),
                 shape: BoxShape.circle,
               ),
               alignment: Alignment.center,
-              child: const Icon(
-                Icons.logout_rounded,
-                color: Color(0xFFEF4444),
-                size: 28,
-              ),
+              child: Icon(icon, color: accent, size: 28),
             ),
             const SizedBox(height: 18),
             Text(
-              s.tr('Sign out'),
+              title,
+              textAlign: TextAlign.center,
               style: TextStyle(
                 fontSize: 20,
                 fontWeight: FontWeight.w700,
@@ -427,7 +432,7 @@ Future<bool?> showSignOutDialog(BuildContext context, AppState s) {
             ),
             const SizedBox(height: 10),
             Text(
-              'Are you sure you want to sign out?',
+              message,
               textAlign: TextAlign.center,
               style: TextStyle(
                 fontSize: 14.5,
@@ -450,7 +455,7 @@ Future<bool?> showSignOutDialog(BuildContext context, AppState s) {
                       backgroundColor: Colors.transparent,
                     ),
                     child: Text(
-                      'No',
+                      noLabel,
                       style: TextStyle(
                         color: c.ink,
                         fontSize: 15,
@@ -462,21 +467,18 @@ Future<bool?> showSignOutDialog(BuildContext context, AppState s) {
                 const SizedBox(width: 12),
                 Expanded(
                   child: ElevatedButton(
-                    onPressed: () {
-                      Navigator.pop(dialogContext, true);
-                      s.signOut();
-                    },
+                    onPressed: () => Navigator.pop(dialogContext, true),
                     style: ElevatedButton.styleFrom(
                       padding: const EdgeInsets.symmetric(vertical: 13),
-                      backgroundColor: const Color(0xFFEF4444),
+                      backgroundColor: accent,
                       elevation: 0,
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(12),
                       ),
                     ),
-                    child: const Text(
-                      'Yes',
-                      style: TextStyle(
+                    child: Text(
+                      yesLabel,
+                      style: const TextStyle(
                         color: Colors.white,
                         fontSize: 15,
                         fontWeight: FontWeight.w600,
@@ -491,6 +493,18 @@ Future<bool?> showSignOutDialog(BuildContext context, AppState s) {
       );
     },
   );
+}
+
+/// Confirmation popup dialog for signing out.
+Future<bool?> showSignOutDialog(BuildContext context, AppState s) async {
+  final ok = await showConfirmDialog(
+    context,
+    icon: Icons.logout_rounded,
+    title: s.tr('Sign out'),
+    message: 'Are you sure you want to sign out?',
+  );
+  if (ok == true) s.signOut();
+  return ok;
 }
 
 /// Saves a new staff login: [phone] is 10 digits, [switches] are show prices, show availability,
