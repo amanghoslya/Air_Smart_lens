@@ -45,24 +45,24 @@ class Data {
   String? base;
   String? coating;
   String? lensType;
-  int? diameter;
+  num? diameter;
   String? productCode;
   bool? nAFlag;
   String? valueTier;
   Exclusivity? exclusivity;
-  int? minSph;
-  int? maxSph;
+  num? minSph;
+  num? maxSph;
   double? minCyl;
-  int? maxCyl;
+  num? maxCyl;
   String? rangeLabel;
   String? productName;
   String? powerKind;
   double? stepSph;
   double? stepCyl;
-  int? minAdd;
-  int? maxAdd;
+  num? minAdd;
+  num? maxAdd;
   double? stepAdd;
-  int? axis;
+  num? axis;
   String? axisRule;
   dynamic axisStep;
   bool? sphereSmallerThanCylinder;
@@ -83,7 +83,8 @@ class Data {
   int? updatedAt;
   int? v;
   String? brandName;
-  int? customerPrice;
+  num? customerPrice;
+  num? pricePerPair;
   bool? isNegotiated;
   String? pricingTier;
   bool? available;
@@ -137,6 +138,7 @@ class Data {
     this.v,
     this.brandName,
     this.customerPrice,
+    this.pricePerPair,
     this.isNegotiated,
     this.pricingTier,
     this.available,
@@ -191,6 +193,7 @@ class Data {
         v: json["__v"],
         brandName: json["brand_name"],
         customerPrice: json["customer_price"],
+        pricePerPair: json["price_per_pair"] is num ? json["price_per_pair"] as num : num.tryParse(json["price_per_pair"]?.toString() ?? ''),
         isNegotiated: json["is_negotiated"],
         pricingTier: json["pricing_tier"],
         available: json["available"],
@@ -245,6 +248,7 @@ class Data {
         "__v": v,
         "brand_name": brandName,
         "customer_price": customerPrice,
+        "price_per_pair": pricePerPair,
         "is_negotiated": isNegotiated,
         "pricing_tier": pricingTier,
         "available": available,

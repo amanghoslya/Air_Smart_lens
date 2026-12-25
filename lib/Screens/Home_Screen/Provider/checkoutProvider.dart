@@ -3,7 +3,8 @@ import 'package:air_smart_lens/core/AuthService/AuthService.dart';
 
 class CheckoutException implements Exception {
   final String message;
-  const CheckoutException(this.message);
+  final bool savedForLater;
+  const CheckoutException(this.message, {this.savedForLater = false});
   @override
   String toString() => message;
 }
@@ -16,12 +17,20 @@ String checkoutErrorText(Object e) {
 }
 
 /// POST /customer/order/checkout for one order ('parcel' or 'bulk'). Returns the new order's
-/// number, or null when the server sent none. Throws [CheckoutException] on `error: true`.
+/// number, or null when the server sent none. Throws [CheckoutException] on `error: true` or
+/// when the server placed no order (e.g. everything moved to `saved_for_later`).
 Future<String?> postCheckout(AuthService service, {required String orderType}) async {
   final res = await service.checkoutOrder(orderType: orderType);
   if (res.error == true) {
     final m = res.message?.trim() ?? '';
     throw CheckoutException(m.isNotEmpty ? m : 'Could not place the order.');
+  }
+  if (res.noOrderPlaced) {
+    final m = res.message?.trim() ?? '';
+    throw CheckoutException(
+      m.isNotEmpty ? m : 'Nothing is in stock now, so no order was placed. Your lines are in Saved for later.',
+      savedForLater: res.hasSavedForLater,
+    );
   }
   return res.orderNumber;
 }

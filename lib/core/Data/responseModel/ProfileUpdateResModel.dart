@@ -9,177 +9,177 @@ ProfileUpdateResModel profileUpdateResModelFromJson(String str) => ProfileUpdate
 String profileUpdateResModelToJson(ProfileUpdateResModel data) => json.encode(data.toJson());
 
 class ProfileUpdateResModel {
-    String? message;
-    int? code;
-    bool? error;
-    Data? data;
+  String? message;
+  int? code;
+  bool? error;
+  Data? data;
 
-    ProfileUpdateResModel({
-        this.message,
-        this.code,
-        this.error,
-        this.data,
-    });
+  ProfileUpdateResModel({
+    this.message,
+    this.code,
+    this.error,
+    this.data,
+  });
 
-    factory ProfileUpdateResModel.fromJson(Map<String, dynamic> json) => ProfileUpdateResModel(
+  factory ProfileUpdateResModel.fromJson(Map<String, dynamic> json) => ProfileUpdateResModel(
         message: json["message"],
         code: json["code"],
         error: json["error"],
         data: json["data"] == null ? null : Data.fromJson(json["data"]),
-    );
+      );
 
-    Map<String, dynamic> toJson() => {
+  Map<String, dynamic> toJson() => {
         "message": message,
         "code": code,
         "error": error,
         "data": data?.toJson(),
-    };
+      };
 }
 
 class Data {
-    Switches? switches;
-    SubcustomerPermissions? subcustomerPermissions;
-    Approval? accountsApproval;
-    Approval? ownerApproval;
-    dynamic addedBy;
-    dynamic addedVia;
-    dynamic distributorId;
-    int? openOrdersValue;
-    String? id;
-    String? name;
-    String? phone;
-    String? companyName;
-    String? whatsappNumber;
-    dynamic landlineNumber;
-    String? email;
-    String? state;
-    String? city;
-    String? address;
-    String? pincode;
-    String? country;
-    String? gstNo;
-    String? gstImage;
-    String? panNumber;
-    String? adharNumber;
-    String? adharImage;
-    String? panImage;
-    String? profilePic;
-    String? visitingCard;
-    String? entity;
-    String? assignedSalesperson;
-    dynamic parentCustomerId;
-    String? pricingTier;
-    String? accountStatus;
-    int? creditLimit;
-    String? paymentTerm;
-    String? approvalStatus;
-    String? rejectionReason;
-    dynamic rejectedBy;
-    dynamic rejectedAt;
-    String? deviceId;
-    String? deviceName;
-    String? webDeviceId;
-    String? preferredCourier;
-    String? webDeviceName;
-    bool? isActive;
-    bool? isDisable;
-    bool? isDeleted;
-    int? date;
-    int? month;
-    int? year;
-    int? createdAt;
-    int? updatedAt;
-    int? currentBalance;
-    int? usedBalance;
-    bool? allowMultiDevice;
-    List<LoggedInDevice>? loggedInDevices;
-    String? paymentGrade;
-    List<dynamic>? allowedStockGrades;
-    bool? blankCheque;
-    bool? isDistributor;
-    int? monthlyTarget;
-    String? premises;
-    List<dynamic>? pushProducts;
-    String? salesPitch;
-    String? statusReason;
-    int? followDays;
-    DateTime? followSetAt;
-    String? followSetBy;
-    int? deviceLimit;
+  Switches? switches;
+  SubcustomerPermissions? subcustomerPermissions;
+  Approval? accountsApproval;
+  Approval? ownerApproval;
+  dynamic addedBy;
+  dynamic addedVia;
+  dynamic distributorId;
+  dynamic? openOrdersValue;
+  String? id;
+  String? name;
+  String? phone;
+  String? companyName;
+  String? whatsappNumber;
+  dynamic landlineNumber;
+  String? email;
+  String? state;
+  String? city;
+  String? address;
+  String? pincode;
+  String? country;
+  String? gstNo;
+  String? gstImage;
+  String? panNumber;
+  String? adharNumber;
+  String? adharImage;
+  String? panImage;
+  String? profilePic;
+  String? visitingCard;
+  String? entity;
+  String? assignedSalesperson;
+  dynamic parentCustomerId;
+  String? pricingTier;
+  String? accountStatus;
+  int? creditLimit;
+  String? paymentTerm;
+  String? approvalStatus;
+  String? rejectionReason;
+  dynamic rejectedBy;
+  dynamic rejectedAt;
+  String? deviceId;
+  String? deviceName;
+  String? webDeviceId;
+  String? preferredCourier;
+  String? webDeviceName;
+  bool? isActive;
+  bool? isDisable;
+  bool? isDeleted;
+  int? date;
+  int? month;
+  int? year;
+  int? createdAt;
+  int? updatedAt;
+  double? currentBalance;
+  double? usedBalance;
+  bool? allowMultiDevice;
+  List<LoggedInDevice>? loggedInDevices;
+  String? paymentGrade;
+  List<dynamic>? allowedStockGrades;
+  bool? blankCheque;
+  bool? isDistributor;
+  int? monthlyTarget;
+  String? premises;
+  List<dynamic>? pushProducts;
+  String? salesPitch;
+  String? statusReason;
+  int? followDays;
+  DateTime? followSetAt;
+  String? followSetBy;
+  int? deviceLimit;
 
-    Data({
-        this.switches,
-        this.subcustomerPermissions,
-        this.accountsApproval,
-        this.ownerApproval,
-        this.addedBy,
-        this.addedVia,
-        this.distributorId,
-        this.openOrdersValue,
-        this.id,
-        this.name,
-        this.phone,
-        this.companyName,
-        this.whatsappNumber,
-        this.landlineNumber,
-        this.email,
-        this.state,
-        this.city,
-        this.address,
-        this.pincode,
-        this.country,
-        this.gstNo,
-        this.gstImage,
-        this.panNumber,
-        this.adharNumber,
-        this.adharImage,
-        this.panImage,
-        this.profilePic,
-        this.visitingCard,
-        this.entity,
-        this.assignedSalesperson,
-        this.parentCustomerId,
-        this.pricingTier,
-        this.accountStatus,
-        this.creditLimit,
-        this.paymentTerm,
-        this.approvalStatus,
-        this.rejectionReason,
-        this.rejectedBy,
-        this.rejectedAt,
-        this.deviceId,
-        this.deviceName,
-        this.webDeviceId,
-        this.preferredCourier,
-        this.webDeviceName,
-        this.isActive,
-        this.isDisable,
-        this.isDeleted,
-        this.date,
-        this.month,
-        this.year,
-        this.createdAt,
-        this.updatedAt,
-        this.currentBalance,
-        this.usedBalance,
-        this.allowMultiDevice,
-        this.loggedInDevices,
-        this.paymentGrade,
-        this.allowedStockGrades,
-        this.blankCheque,
-        this.isDistributor,
-        this.monthlyTarget,
-        this.premises,
-        this.pushProducts,
-        this.salesPitch,
-        this.statusReason,
-        this.followDays,
-        this.followSetAt,
-        this.followSetBy,
-        this.deviceLimit,
-    });
+  Data({
+    this.switches,
+    this.subcustomerPermissions,
+    this.accountsApproval,
+    this.ownerApproval,
+    this.addedBy,
+    this.addedVia,
+    this.distributorId,
+    this.openOrdersValue,
+    this.id,
+    this.name,
+    this.phone,
+    this.companyName,
+    this.whatsappNumber,
+    this.landlineNumber,
+    this.email,
+    this.state,
+    this.city,
+    this.address,
+    this.pincode,
+    this.country,
+    this.gstNo,
+    this.gstImage,
+    this.panNumber,
+    this.adharNumber,
+    this.adharImage,
+    this.panImage,
+    this.profilePic,
+    this.visitingCard,
+    this.entity,
+    this.assignedSalesperson,
+    this.parentCustomerId,
+    this.pricingTier,
+    this.accountStatus,
+    this.creditLimit,
+    this.paymentTerm,
+    this.approvalStatus,
+    this.rejectionReason,
+    this.rejectedBy,
+    this.rejectedAt,
+    this.deviceId,
+    this.deviceName,
+    this.webDeviceId,
+    this.preferredCourier,
+    this.webDeviceName,
+    this.isActive,
+    this.isDisable,
+    this.isDeleted,
+    this.date,
+    this.month,
+    this.year,
+    this.createdAt,
+    this.updatedAt,
+    this.currentBalance,
+    this.usedBalance,
+    this.allowMultiDevice,
+    this.loggedInDevices,
+    this.paymentGrade,
+    this.allowedStockGrades,
+    this.blankCheque,
+    this.isDistributor,
+    this.monthlyTarget,
+    this.premises,
+    this.pushProducts,
+    this.salesPitch,
+    this.statusReason,
+    this.followDays,
+    this.followSetAt,
+    this.followSetBy,
+    this.deviceLimit,
+  });
 
-    factory Data.fromJson(Map<String, dynamic> json) => Data(
+  factory Data.fromJson(Map<String, dynamic> json) => Data(
         switches: json["switches"] == null ? null : Switches.fromJson(json["switches"]),
         subcustomerPermissions: json["subcustomer_permissions"] == null ? null : SubcustomerPermissions.fromJson(json["subcustomer_permissions"]),
         accountsApproval: json["accounts_approval"] == null ? null : Approval.fromJson(json["accounts_approval"]),
@@ -249,9 +249,9 @@ class Data {
         followSetAt: json["follow_set_at"] == null ? null : DateTime.parse(json["follow_set_at"]),
         followSetBy: json["follow_set_by"],
         deviceLimit: json["device_limit"],
-    );
+      );
 
-    Map<String, dynamic> toJson() => {
+  Map<String, dynamic> toJson() => {
         "switches": switches?.toJson(),
         "subcustomer_permissions": subcustomerPermissions?.toJson(),
         "accounts_approval": accountsApproval?.toJson(),
@@ -321,125 +321,125 @@ class Data {
         "follow_set_at": followSetAt?.toIso8601String(),
         "follow_set_by": followSetBy,
         "device_limit": deviceLimit,
-    };
+      };
 }
 
 class Approval {
-    bool? status;
-    String? approvedBy;
-    DateTime? approvedAt;
+  bool? status;
+  String? approvedBy;
+  DateTime? approvedAt;
 
-    Approval({
-        this.status,
-        this.approvedBy,
-        this.approvedAt,
-    });
+  Approval({
+    this.status,
+    this.approvedBy,
+    this.approvedAt,
+  });
 
-    factory Approval.fromJson(Map<String, dynamic> json) => Approval(
+  factory Approval.fromJson(Map<String, dynamic> json) => Approval(
         status: json["status"],
         approvedBy: json["approved_by"],
         approvedAt: json["approved_at"] == null ? null : DateTime.parse(json["approved_at"]),
-    );
+      );
 
-    Map<String, dynamic> toJson() => {
+  Map<String, dynamic> toJson() => {
         "status": status,
         "approved_by": approvedBy,
         "approved_at": approvedAt?.toIso8601String(),
-    };
+      };
 }
 
 class LoggedInDevice {
-    String? deviceId;
-    String? deviceName;
-    String? platform;
-    DateTime? loggedInAt;
-    DateTime? lastActive;
-    String? id;
+  String? deviceId;
+  String? deviceName;
+  String? platform;
+  DateTime? loggedInAt;
+  DateTime? lastActive;
+  String? id;
 
-    LoggedInDevice({
-        this.deviceId,
-        this.deviceName,
-        this.platform,
-        this.loggedInAt,
-        this.lastActive,
-        this.id,
-    });
+  LoggedInDevice({
+    this.deviceId,
+    this.deviceName,
+    this.platform,
+    this.loggedInAt,
+    this.lastActive,
+    this.id,
+  });
 
-    factory LoggedInDevice.fromJson(Map<String, dynamic> json) => LoggedInDevice(
+  factory LoggedInDevice.fromJson(Map<String, dynamic> json) => LoggedInDevice(
         deviceId: json["device_id"],
         deviceName: json["device_name"],
         platform: json["platform"],
         loggedInAt: json["logged_in_at"] == null ? null : DateTime.parse(json["logged_in_at"]),
         lastActive: json["last_active"] == null ? null : DateTime.parse(json["last_active"]),
         id: json["_id"],
-    );
+      );
 
-    Map<String, dynamic> toJson() => {
+  Map<String, dynamic> toJson() => {
         "device_id": deviceId,
         "device_name": deviceName,
         "platform": platform,
         "logged_in_at": loggedInAt?.toIso8601String(),
         "last_active": lastActive?.toIso8601String(),
         "_id": id,
-    };
+      };
 }
 
 class SubcustomerPermissions {
-    bool? allowOrder;
-    bool? showQuantity;
-    bool? allowCart;
-    bool? hidePrice;
-    bool? allowMultiDevice;
+  bool? allowOrder;
+  bool? showQuantity;
+  bool? allowCart;
+  bool? hidePrice;
+  bool? allowMultiDevice;
 
-    SubcustomerPermissions({
-        this.allowOrder,
-        this.showQuantity,
-        this.allowCart,
-        this.hidePrice,
-        this.allowMultiDevice,
-    });
+  SubcustomerPermissions({
+    this.allowOrder,
+    this.showQuantity,
+    this.allowCart,
+    this.hidePrice,
+    this.allowMultiDevice,
+  });
 
-    factory SubcustomerPermissions.fromJson(Map<String, dynamic> json) => SubcustomerPermissions(
+  factory SubcustomerPermissions.fromJson(Map<String, dynamic> json) => SubcustomerPermissions(
         allowOrder: json["allow_order"],
         showQuantity: json["show_quantity"],
         allowCart: json["allow_cart"],
         hidePrice: json["hide_price"],
         allowMultiDevice: json["allow_multi_device"],
-    );
+      );
 
-    Map<String, dynamic> toJson() => {
+  Map<String, dynamic> toJson() => {
         "allow_order": allowOrder,
         "show_quantity": showQuantity,
         "allow_cart": allowCart,
         "hide_price": hidePrice,
         "allow_multi_device": allowMultiDevice,
-    };
+      };
 }
 
 class Switches {
-    bool? availability;
-    bool? cart;
-    bool? order;
-    bool? prices;
+  bool? availability;
+  bool? cart;
+  bool? order;
+  bool? prices;
 
-    Switches({
-        this.availability,
-        this.cart,
-        this.order,
-        this.prices,
-    });
+  Switches({
+    this.availability,
+    this.cart,
+    this.order,
+    this.prices,
+  });
 
-    factory Switches.fromJson(Map<String, dynamic> json) => Switches(
+  factory Switches.fromJson(Map<String, dynamic> json) => Switches(
         availability: json["availability"],
         cart: json["cart"],
         order: json["order"],
         prices: json["prices"],
-    );
+      );
 
-    Map<String, dynamic> toJson() => {
+  Map<String, dynamic> toJson() => {
         "availability": availability,
         "cart": cart,
         "order": order,
         "prices": prices,
-    };
+      };
 }

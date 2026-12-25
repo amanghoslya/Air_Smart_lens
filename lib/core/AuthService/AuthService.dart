@@ -7,6 +7,8 @@ import 'package:air_smart_lens/core/Data/BodyModel/ProfileUpdateBodyModel.dart';
 import 'package:air_smart_lens/core/Data/BodyModel/StockDecisionBodyModel.dart';
 import 'package:air_smart_lens/core/Data/BodyModel/SearchPowerBodyModel.dart';
 import 'package:air_smart_lens/core/Data/BodyModel/AddToCartBodyModel.dart';
+import 'package:air_smart_lens/core/Data/BodyModel/RemoveFromCartBodyModel.dart';
+import 'package:air_smart_lens/core/Data/BodyModel/SaveForLaterBodyModel.dart';
 import 'package:air_smart_lens/core/Data/BodyModel/CheckoutBodyModel.dart';
 import 'package:air_smart_lens/core/Data/BodyModel/WishlistProductBodyModel.dart';
 import 'package:air_smart_lens/core/Data/BodyModel/SubCustomerCreateBodyModel.dart';
@@ -20,6 +22,7 @@ import 'package:air_smart_lens/core/Data/responseModel/SearchPowerResModel.dart'
 import 'package:air_smart_lens/core/Data/BodyModel/sendOtpBodyModel.dart';
 import 'package:air_smart_lens/core/Data/BodyModel/verifyOtpBodyModel.dart';
 import 'package:air_smart_lens/core/Data/responseModel/GenrateLensQrCodeResModel.dart';
+import 'package:air_smart_lens/core/Data/responseModel/QrCodeResModel.dart';
 import 'package:air_smart_lens/core/Data/responseModel/InvoicesFetchedDetailsResModel.dart';
 import 'package:air_smart_lens/core/Data/responseModel/InvoicesFetchedListResModel.dart';
 import 'package:air_smart_lens/core/Data/responseModel/NotificationAllMarkReadResModel.dart' hide Data;
@@ -32,6 +35,9 @@ import 'package:air_smart_lens/core/Data/responseModel/OrderListResModel.dart';
 import 'package:air_smart_lens/core/Data/responseModel/ProfileUpdateResModel.dart';
 import 'package:air_smart_lens/core/Data/responseModel/TransactionsResModel.dart';
 import 'package:air_smart_lens/core/Data/responseModel/AddToCartResModel.dart';
+import 'package:air_smart_lens/core/Data/responseModel/AddToCartListResModel.dart';
+import 'package:air_smart_lens/core/Data/responseModel/RemoveFromCartResModel.dart';
+import 'package:air_smart_lens/core/Data/responseModel/SaveForLaterResModel.dart';
 import 'package:air_smart_lens/core/Data/responseModel/WishlistFetchedResModel.dart' show WishlistFetchedResModel;
 import 'package:air_smart_lens/core/Data/responseModel/StockDecisionResModel.dart';
 import 'package:air_smart_lens/core/Data/responseModel/UploadImageResModel.dart';
@@ -153,9 +159,10 @@ class AuthService {
     }
   }
 
-  Future<OrderListResModel> orderListData() async {
+  /// GET /customer/orders, all statuses, one page.
+  Future<OrderListResModel> orderListData({int page = 1, int limit = 10}) async {
     try {
-      final response = await api.orderList();
+      final response = await api.orderList(page, limit, 'ALL');
       return response;
     } catch (e) {
       rethrow;
@@ -286,9 +293,10 @@ class AuthService {
     }
   }
 
-  Future<InvoicesFetchedListResModel> invoiceListData() async {
+  /// GET /customer/invoices, newest first, one page.
+  Future<InvoicesFetchedListResModel> invoiceListData({int page = 1, int limit = 10}) async {
     try {
-      final response = await api.invoiceList();
+      final response = await api.invoiceList(page, limit);
       return response;
     } catch (e) {
       rethrow;
@@ -332,9 +340,10 @@ class AuthService {
     }
   }
 
-  Future<TransactionsResModel> transactionsData() async {
+  /// GET /customer/transactions, all kinds, one page.
+  Future<TransactionsResModel> transactionsData({int page = 1, int limit = 10}) async {
     try {
-      final response = await api.transactionsList();
+      final response = await api.transactionsList(page, limit);
       return response;
     } catch (e) {
       rethrow;
@@ -343,7 +352,7 @@ class AuthService {
 
   Future<NotificationsResModel> notificationsData({
     int pageNo = 1,
-    int limit = 20,
+    int limit = 10,
   }) async {
     try {
       final response = await api.notificationsList(pageNo: pageNo, limit: limit);
@@ -387,6 +396,8 @@ class AuthService {
     String? productId,
     String? eye,
     Rx? rx,
+    String? productLId,
+    Rx? rxL,
     num? sph,
     num? cyl,
     int? axis,
@@ -402,6 +413,8 @@ class AuthService {
                 (sph != null || cyl != null || axis != null || add != null
                     ? Rx(sph: sph, cyl: cyl, axis: axis, add: add)
                     : null),
+            productLId: productLId,
+            rxL: rxL,
             label: label,
           );
       final response = await api.generateLensQrCode(requestBody);
@@ -409,6 +422,21 @@ class AuthService {
     } catch (e) {
       rethrow;
     }
+  }
+
+  /// GET /customer/qr?pageNo=...&limit=...: lists the customer's saved QR codes.
+  Future<QrListResModel> getQrCodesData({int pageNo = 1, int limit = 20}) async {
+    return api.getQrCodes(pageNo, limit);
+  }
+
+  /// GET /customer/qr/resolve/{qrId}: resolves one QR code to its product and power.
+  Future<QrResolveResModel> resolveQrCodeData({required String qrId}) async {
+    return api.resolveQrCode(qrId);
+  }
+
+  /// DELETE /customer/qr/{qrId}: removes a saved QR code.
+  Future<QrDeleteResModel> deleteQrCodeData({required String qrId}) async {
+    return api.deleteQrCode(qrId);
   }
 
   /// POST /customer/search/power: the lenses that stock one eye's power.
@@ -447,6 +475,31 @@ class AuthService {
     String orderType = 'parcel',
   }) {
     return api.addToCart(AddToCartBodyModel(orderType: orderType, unit: unit, items: items));
+  }
+
+  /// GET /customer/order/cart: fetches the server's cart items for parcel and bulk orders.
+  Future<AddToCartListResModel> getCartListData({
+    bool isUrgent = false,
+    String orderType = '',
+    String filter = 'all',
+    String consolidated = '',
+  }) {
+    return api.getCartList(isUrgent, orderType, filter, consolidated);
+  }
+
+  /// POST /customer/order/remove-from-cart: removes one or more cart items by their `_id`.
+  Future<RemoveFromCartResModel> removeFromCartData({
+    required List<String> itemIds,
+  }) {
+    return api.removeFromCart(RemoveFromCartBodyModel(itemIds: itemIds));
+  }
+
+  /// POST /customer/order/cart/{id}/choice: updates a cart item's choice (e.g. 'remove' / 'save_for_later').
+  Future<SaveForLaterResModel> saveForLaterData({
+    required String itemId,
+    required String choice,
+  }) {
+    return api.saveForLater(itemId, SaveForLaterBodyModel(choice: choice));
   }
 
   /// POST /customer/order/checkout: places what add-to-cart put in the server's cart.
@@ -491,12 +544,12 @@ class AuthService {
   }
 
   /// GET /customer/media: marketing posters and videos (both when [type] is null).
-  Future<MediaResModel> getMediaData({String? type, int page = 1, int limit = 20}) {
+  Future<MediaResModel> getMediaData({String? type, int page = 1, int limit = 10}) {
     return api.getMedia(type, page, limit);
   }
 
   /// GET /customer/credit-history: the ledger. [type] is 'DEBIT', 'CREDIT', or null for both.
-  Future<CreditHistoryResModel> getCreditHistory({int pageNo = 1, int size = 20, String? type}) {
+  Future<CreditHistoryResModel> getCreditHistory({int pageNo = 1, int size = 10, String? type}) {
     return api.getCreditHistory(pageNo, size, type);
   }
 

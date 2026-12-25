@@ -42,7 +42,7 @@ String qWord(String k, double n, {String unit = 'pairs'}) {
   if (k == 'H' && unit == 'pcs') return '${nfmt(n * 2)} piece${n * 2 == 1 ? '' : 's'}';
   if (k == 'R') return '${jsNum(n)} right lens${n == 1 ? '' : 'es'}';
   if (k == 'L') return '${jsNum(n)} left lens${n == 1 ? '' : 'es'}';
-  if (n == 0.5) return 'half a pair';
+  if (n == 0.5) return '0.5 pair';
   final s = jsNum(n).replaceFirst('.5', '½').replaceFirst(RegExp(r'^0½'), '½');
   return '$s pair${n == 1 ? '' : 's'}';
 }

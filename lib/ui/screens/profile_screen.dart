@@ -1,5 +1,7 @@
+import 'dart:developer';
 import 'dart:io';
 
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -72,6 +74,19 @@ class _ProfileScreenWidgetState extends State<ProfileScreenWidget> {
     }
   }
 
+  void _logApiError(String action, Object error, StackTrace stackTrace) {
+    if (error is DioException) {
+      debugPrint(
+        '[$action] API Error | status=${error.response?.statusCode} | '
+        'uri=${error.requestOptions.uri} | message=${error.message} | '
+        'response=${error.response?.data}',
+      );
+    } else {
+      debugPrint('[$action] Error: $error');
+    }
+    debugPrint('[$action] StackTrace:\n$stackTrace');
+  }
+
   Future<void> _uploadSelectedImage(WidgetRef ref) async {
     if (_pickedProfileImage == null) return;
     if (_isUploadingImage) return;
@@ -93,12 +108,14 @@ class _ProfileScreenWidgetState extends State<ProfileScreenWidget> {
         });
         widget.s.info('Image uploaded');
       } else {
+        debugPrint('[ProfileImageUpload] API Error: code=${response.code}, message=${response.message}');
         setState(() {
           _isUploadingImage = false;
         });
         widget.s.info('Failed to upload image: No image URL returned');
       }
-    } catch (e) {
+    } catch (e, st) {
+      _logApiError('ProfileImageUpload', e, st);
       setState(() {
         _isUploadingImage = false;
       });
@@ -127,9 +144,8 @@ class _ProfileScreenWidgetState extends State<ProfileScreenWidget> {
 
     try {
       // Only use the newly uploaded image URL if the user explicitly saved/uploaded it via the lower Save button
-      final String? photoUrl = (_isImageUploaded && _uploadedImageUrl != null && _uploadedImageUrl!.isNotEmpty)
-          ? _uploadedImageUrl
-          : (_customProfilePic ?? profile?.profilePic);
+      final String? photoUrl =
+          (_isImageUploaded && _uploadedImageUrl != null && _uploadedImageUrl!.isNotEmpty) ? _uploadedImageUrl : (_customProfilePic ?? profile?.profilePic);
 
       final body = ProfileUpdateBodyModel(
         name: name.isNotEmpty ? name : profile?.name,
@@ -146,11 +162,30 @@ class _ProfileScreenWidgetState extends State<ProfileScreenWidget> {
       final service = ref.read(authServiceProvider);
       final response = await service.profileUpdateData(body: body);
 
-      ref.invalidate(getProfileProvider);
+      if (response.error == true) {
+        log('[ProfileUpdate] API Error: code=${response.code}, message=${response.message}');
+        setState(() {
+          _isSaving = false;
+        });
+        widget.s.info(response.message ?? 'Failed to update profile');
+        return;
+      }
 
+      var refreshed = false;
+      try {
+        final freshProfile = await ref.refresh(getProfileProvider.future);
+        refreshed = freshProfile.data != null;
+      } catch (refreshErr, refreshSt) {
+        _logApiError('ProfileRefresh', refreshErr, refreshSt);
+      }
+
+      if (!mounted) return;
       setState(() {
-        _customProfilePic = photoUrl;
-        _isInitialized = false;
+        if (refreshed) {
+          _isInitialized = false;
+        } else {
+          _customProfilePic = photoUrl;
+        }
         _isEditing = false;
         _isSaving = false;
         _pickedProfileImage = null;
@@ -159,7 +194,8 @@ class _ProfileScreenWidgetState extends State<ProfileScreenWidget> {
       });
 
       widget.s.info(response.message ?? 'Profile updated successfully');
-    } catch (e) {
+    } catch (e, st) {
+      _logApiError('ProfileUpdate', e, st);
       setState(() {
         _isSaving = false;
       });

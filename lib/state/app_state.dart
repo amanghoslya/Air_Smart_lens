@@ -271,6 +271,12 @@ class AppState extends ChangeNotifier {
         : (el.minSph != null && el.maxSph != null ? '${fmt(el.minSph!)} to ${fmt(el.maxSph!)}' : 'Standard');
 
     final addStr = (el.minAdd != null && el.maxAdd != null) ? 'ADD ${fmt(el.minAdd!)} to ${fmt(el.maxAdd!)}' : '';
+    final double? addMinVal = (el.minAdd != null && el.maxAdd != null && el.minAdd! > 0 && el.maxAdd! > 0)
+        ? math.min(el.minAdd!.toDouble(), el.maxAdd!.toDouble())
+        : null;
+    final double? addMaxVal = (el.minAdd != null && el.maxAdd != null && el.minAdd! > 0 && el.maxAdd! > 0)
+        ? math.max(el.minAdd!.toDouble(), el.maxAdd!.toDouble())
+        : null;
     final priceInt = (el.customerPrice != null && el.customerPrice! > 0) ? el.customerPrice!.round() : null;
     final imgUrl = (el.productImage?.trim().isNotEmpty == true)
         ? el.productImage!.trim()
@@ -292,6 +298,8 @@ class AppState extends ChangeNotifier {
           cs: cStep,
           cross: el.sphereSmallerThanCylinder == true,
           ax: ax,
+          addMin: addMinVal,
+          addMax: addMaxVal,
         ),
       ],
     );
@@ -379,8 +387,20 @@ class AppState extends ChangeNotifier {
             : (d.minSph != null && d.maxSph != null ? '${fmt(d.minSph!.toDouble())} to ${fmt(d.maxSph!.toDouble())}' : 'Standard'));
 
     final addStr = (d.minAdd != null && d.maxAdd != null) ? 'ADD ${fmt(d.minAdd!.toDouble())} to ${fmt(d.maxAdd!.toDouble())}' : '';
-    final priceInt = (d.customerPrice != null && d.customerPrice! > 0)
-        ? d.customerPrice!.round()
+    final existingBox = existing != null && existing.lines.isNotEmpty && existing.lines.first.boxes.isNotEmpty
+        ? existing.lines.first.boxes.first
+        : null;
+    final double? addMinVal = (d.minAdd != null && d.maxAdd != null && d.minAdd! > 0 && d.maxAdd! > 0)
+        ? math.min(d.minAdd!.toDouble(), d.maxAdd!.toDouble())
+        : existingBox?.addMin;
+    final double? addMaxVal = (d.minAdd != null && d.maxAdd != null && d.minAdd! > 0 && d.maxAdd! > 0)
+        ? math.max(d.minAdd!.toDouble(), d.maxAdd!.toDouble())
+        : existingBox?.addMax;
+    final rawPrice = (d.pricePerPair != null && d.pricePerPair! > 0)
+        ? d.pricePerPair
+        : ((d.customerPrice != null && d.customerPrice! > 0) ? d.customerPrice : null);
+    final priceInt = rawPrice != null
+        ? rawPrice.round()
         : (existing != null && existing.lines.isNotEmpty ? existing.lines.first.price : null);
 
     final imgUrl = (d.productImage?.trim().isNotEmpty == true)
@@ -405,6 +425,8 @@ class AppState extends ChangeNotifier {
           cs: cStep,
           cross: d.sphereSmallerThanCylinder == true,
           ax: ax,
+          addMin: addMinVal,
+          addMax: addMaxVal,
         ),
       ],
     );
@@ -435,30 +457,38 @@ class AppState extends ChangeNotifier {
     if (prod != null && prod!.mi != null && prod!.mi! < matches.length) {
       final currentMatch = matches[prod!.mi!];
       if (currentMatch.p.id == pid || currentMatch.p.apiId == key) {
-        matches[prod!.mi!] = Match(
-          p: updated,
-          li: 0,
-          liL: 0,
-          uR: currentMatch.uR,
-          uL: currentMatch.uL,
-          mto: updated.rx,
-          mi: prod!.mi!,
-        );
+        final re = logic.matchProduct(updated, currentMatch.uR, currentMatch.uL);
+        matches[prod!.mi!] = re != null
+            ? re.withIndex(prod!.mi!)
+            : Match(
+                p: updated,
+                li: 0,
+                liL: 0,
+                uR: currentMatch.uR,
+                uL: currentMatch.uL,
+                mto: updated.rx,
+                mi: prod!.mi!,
+              );
       }
     }
 
     return updated;
   }
 
-  Match apiMatchFor(catalog_res.ListElement el) {
+  /// Matches an API catalog item against the currently dialled power; returns null when the
+  /// product's range does not cover it.
+  Match? apiMatchFor(catalog_res.ListElement el) {
     final p = registerApiProduct(el, fallbackLensType: lens);
-    return Match(p: p, li: 0, liL: 0, uR: rx, uL: rxL, mto: p.rx);
+    return logic.matchProduct(p, rx, rxL);
   }
 
-  void openApiMatch(Match m) {
+  /// Opens the product page for a lens from the parcel results list. [n] is the quantity it starts
+  /// with: the one set on the power screen.
+  void openApiMatch(Match m, {double n = 1}) {
+    _resultsEpoch = screen == 'results' ? viewEpoch : null;
     final indexed = m.withIndex(0);
     matches = [indexed];
-    prod = ProdView(mi: 0, n: 1);
+    prod = ProdView(mi: 0, n: n);
     go('product');
   }
 
@@ -468,6 +498,13 @@ class AppState extends ChangeNotifier {
 
   /// Changes whenever the screen should start again at the top.
   int viewEpoch = 0;
+
+  /// The last epoch handed out; epochs only grow, so a restored one is never reused by another screen.
+  int _epochSeq = 0;
+
+  /// The results list's epoch while one of its lenses' product page is open: Back restores it, so
+  /// the list comes back at the same scroll place.
+  int? _resultsEpoch;
   bool _keepScroll = false;
 
   // ---------------- parcel order ----------------
@@ -499,7 +536,6 @@ class AppState extends ChangeNotifier {
   /// page was opened without it.
   BrandItem? brandInfo;
   String btab = 'All';
-  String bfilter = 'All';
   String? plBrand;
 
   // ---------------- session ----------------
@@ -572,7 +608,7 @@ class AppState extends ChangeNotifier {
   String? _lastScreen;
 
   void _render({bool keep = false}) {
-    if (!(keep || _keepScroll)) viewEpoch++;
+    if (!(keep || _keepScroll)) viewEpoch = ++_epochSeq;
     _keepScroll = false;
     // every redraw closes the toast and the side menu, as render() did
     _toastT?.cancel();
@@ -641,9 +677,17 @@ class AppState extends ChangeNotifier {
       optIdx.clear();
       optCoat.clear();
     }
+    final from = screen;
     screen = hist.isNotEmpty ? hist.removeLast() : 'home';
     drawerOpen = false;
-    _render();
+    final restore = from == 'product' && screen == 'results' ? _resultsEpoch : null;
+    _resultsEpoch = null;
+    if (restore != null) {
+      viewEpoch = restore;
+      _render(keep: true);
+    } else {
+      _render();
+    }
   }
 
   void toast(String msg) {
@@ -749,7 +793,11 @@ class AppState extends ChangeNotifier {
           ..sort();
         return a.isNotEmpty ? a : null;
       case 'add':
-        return l.p.ptype == LensType.sv ? null : List.of(adds);
+        if (l.p.ptype == LensType.sv) return null;
+        final hasLimits = l.bx.any((b) => b.addMin != null || b.addMax != null);
+        if (!hasLimits) return List.of(adds);
+        final out = _uniqS(l.bx.expand((b) => adds.where((a) => a >= (b.addMin ?? 1.0) - eps && a <= (b.addMax ?? 3.0) + eps)));
+        return out.isNotEmpty ? out : List.of(adds);
     }
     return null;
   }
@@ -786,7 +834,7 @@ class AppState extends ChangeNotifier {
       final ok = logic.lineMatches(fx, l.li!, rx) && (rxL == null || logic.lineMatches(fx, l.li!, rxL!));
       return ok ? Match(p: fx, li: l.li!, liL: l.li!, uR: rx, uL: rxL) : null;
     }
-    return m.where((x) => x.p.id == fx.id).firstOrNull;
+    return m.where((x) => x.p.id == fx.id).firstOrNull ?? (fx.ptype == lens ? logic.matchProduct(fx, rx, rxL) : null);
   }
 
   // ---------------- SPH / CYL switches (3 Nov) ----------------
@@ -1008,13 +1056,8 @@ class AppState extends ChangeNotifier {
   void openBrand(String b, {BrandItem? info}) {
     brand = b;
     brandInfo = info;
-    btab = screen == 'brands' && bfilter != 'All' ? bfilter : 'All'; // opens on the type chosen on Brands
+    btab = 'All';
     go('brand');
-  }
-
-  void setBrandFilter(String v) {
-    bfilter = v;
-    _render();
   }
 
   void setBrandTab(String v) {
@@ -1661,6 +1704,20 @@ class AppState extends ChangeNotifier {
   /// leaves the cart and Order placed opens. [number] is the server's order number ('—' when none came).
   void finishPlaced({String? number}) => _finish('owner', number: number ?? '—');
 
+  /// When POST /customer/order/checkout places no order and moves group [g] to `saved_for_later`:
+  /// mirror that move in the local cart and return to the Cart screen.
+  void moveGroupToSaved(String g) {
+    final mine = cart.where((c) => c.group == g).toList();
+    if (mine.isNotEmpty) {
+      cart.removeWhere((c) => c.group == g);
+      saved.insertAll(0, mine);
+    }
+    coGroup = null;
+    cexp.clear();
+    hist = ['home'];
+    go('cart', push: false);
+  }
+
   /// `finish()`: only the group being checked out is placed; the other group stays in the cart.
   void _finish(String sentAs, {String? number, DateTime? until}) {
     final g = checkoutGroup;
@@ -2235,6 +2292,30 @@ class AppState extends ChangeNotifier {
     prod = ProdView(mi: 0, n: 1, scan: true);
     showLoader('Reading the code', 550, () => go('product'));
     return true;
+  }
+
+  /// Adds a scanned API QR [Match] directly to the local cart (after `POST /customer/order/add-to-cart`
+  /// succeeds) and navigates straight to the Cart screen so the user can place the order.
+  void addScannedMatchToCart(Match m, {required String eye, double qty = 1, String? label}) {
+    resetOrder();
+    via = 'free';
+    lens = m.p.ptype;
+    peye = m.p.ptype == LensType.prog ? eye : 'P';
+    rx = m.uR;
+    rxL = m.uL;
+    final k = qKind(m.p.ptype, peye);
+    final t = toLR(k, qty);
+    final line = logic.makeLine(m, t.r, t.l, asked: m.uR, askedL: m.uL)
+      ..grp = 'parcel'
+      ..free = true;
+    if (label != null && label.trim().isNotEmpty) {
+      line.ref = label.trim();
+    }
+    cart.add(line);
+    sound.add();
+    hist = ['home'];
+    go('cart', push: false);
+    toast('Added to cart from QR. Place your order.');
   }
 
   void openScanScreen() => go('scan');

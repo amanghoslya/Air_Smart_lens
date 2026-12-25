@@ -9,6 +9,7 @@ import '../icons.dart';
 import '../lens3d.dart' show LoaderLens;
 import '../shell.dart';
 import '../theme.dart';
+import '../page_end_loader.dart';
 import '../widgets.dart';
 
 ScreenView transactionsScreen(BuildContext context, AppState s) => ScreenView([
@@ -85,9 +86,9 @@ class TransactionsScreenWidget extends ConsumerWidget {
           ),
         ],
       ),
-      data: (res) {
-        final transactions = res.data?.list ?? [];
-        final summary = res.data?.summary;
+      data: (page) {
+        final transactions = page.items;
+        final summary = page.first.data?.summary;
 
         if (transactions.isEmpty) {
           return Column(
@@ -167,6 +168,11 @@ class TransactionsScreenWidget extends ConsumerWidget {
                   },
                 ),
             ]),
+            PageEndLoader(
+              hasMore: page.hasMore,
+              loading: page.loadingMore,
+              onLoadMore: () => ref.read(transactionsProvider.notifier).loadMore(),
+            ),
             if (c.dark) const SizedBox.shrink(),
           ],
         );

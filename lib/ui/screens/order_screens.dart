@@ -1,10 +1,16 @@
+import 'dart:developer';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../Screens/Home_Screen/Provider/OrderListProvider.dart';
+import '../../Screens/Home_Screen/Provider/cartListProvider.dart';
 import '../../Screens/Home_Screen/Provider/checkoutProvider.dart';
 import '../../core/AuthService/AuthServiceProvider.dart';
+import '../../core/Data/responseModel/AddToCartListResModel.dart' as cart_api;
 import '../../core/Data/responseModel/OrderListResModel.dart' hide Data;
+import '../../core/Data/responseModel/catalogResModel.dart' as catalog_res;
+import '../../core/Network/paged_list.dart';
 import 'order_detail_view_screen.dart';
 
 import '../../core/brands.dart';
@@ -21,8 +27,88 @@ import '../parts.dart';
 import '../sheets.dart';
 import '../shell.dart';
 import '../theme.dart';
+import '../page_end_loader.dart';
 import '../widgets.dart';
 import 'parcel_screens.dart' show typeName;
+
+/// Maps API-synced CartLines to their server cart item `_id` for remove-from-cart.
+final Map<CartLine, String> _apiCartItemIds = {};
+
+Future<void> _removeCartItemsFromApi(
+  BuildContext context,
+  AppState s, {
+  required List<int> indices,
+  required VoidCallback onLocalRemove,
+}) async {
+  final ids = <String>[];
+  final lines = <CartLine>[];
+  for (final idx in indices) {
+    if (idx < 0 || idx >= s.cart.length) continue;
+    final line = s.cart[idx];
+    lines.add(line);
+    final apiId = _apiCartItemIds[line];
+    if (apiId != null && apiId.isNotEmpty) ids.add(apiId);
+  }
+  if (ids.isEmpty) {
+    for (final line in lines) {
+      _apiCartItemIds.remove(line);
+    }
+    onLocalRemove();
+    return;
+  }
+  if (s.loader != null) return;
+  final container = ProviderScope.containerOf(context, listen: false);
+  s.showLoader('Removing...', null);
+  try {
+    final res = await container.read(authServiceProvider).removeFromCartData(itemIds: ids);
+    s.hideLoader();
+    if (res.error == true) {
+      s.toast(res.message ?? 'Could not remove item from cart.');
+      return;
+    }
+    for (final line in lines) {
+      _apiCartItemIds.remove(line);
+    }
+    onLocalRemove();
+    container.invalidate(cartListProvider);
+    s.toast(res.message ?? 'Removed from cart');
+  } catch (e) {
+    s.hideLoader();
+    s.toast('Could not remove item: $e');
+  }
+}
+
+Future<void> _saveForLaterFromApi(
+  BuildContext context,
+  AppState s,
+  int index, {
+  String choice = 'remove',
+}) async {
+  if (index < 0 || index >= s.cart.length) return;
+  final line = s.cart[index];
+  final apiId = _apiCartItemIds[line];
+  if (apiId == null || apiId.isEmpty) {
+    s.saveForLater(index);
+    return;
+  }
+  if (s.loader != null) return;
+  final container = ProviderScope.containerOf(context, listen: false);
+  s.showLoader('Saving for later...', null);
+  try {
+    final res = await container.read(authServiceProvider).saveForLaterData(itemId: apiId, choice: choice);
+    s.hideLoader();
+    if (res.error == true) {
+      s.toast(res.message ?? 'Could not save this item for later.');
+      return;
+    }
+    s.saveForLater(index);
+    container.invalidate(cartListProvider);
+    s.toast(res.message ?? 'Saved for later');
+  } catch (e) {
+    s.hideLoader();
+    s.toast('Could not save for later: $e');
+  }
+}
 
 /// `sumLine(c)`: title and one-line summary of a cart line.
 ({String t, String m, Product? p}) sumLine(AppState s, CartLine c) {
@@ -308,7 +394,17 @@ ScreenView cartScreen(BuildContext context, AppState s) {
                 children: [
                   if (x.kind != 'rxreq') IconBtn(Ic.edit, size: 18, label: 'Edit', onTap: () => edit(i)),
                   if (x.kind == 'one' && x.stock != 'mto') PowBtn(s.cartCode(x)),
-                  IconBtn(Ic.trash, size: 18, label: 'Remove', onTap: () => s.removeLine(i)),
+                  IconBtn(
+                    Ic.trash,
+                    size: 18,
+                    label: 'Remove',
+                    onTap: () => _removeCartItemsFromApi(
+                      context,
+                      s,
+                      indices: [i],
+                      onLocalRemove: () => s.removeLine(i),
+                    ),
+                  ),
                 ],
               ),
             ],
@@ -319,7 +415,7 @@ ScreenView cartScreen(BuildContext context, AppState s) {
             padding: const EdgeInsets.only(top: 8),
             child: Align(
               alignment: Alignment.centerLeft,
-              child: LinkBtn('Save for later', size: 12.5, onTap: () => s.saveForLater(i)),
+              child: LinkBtn('Save for later', size: 12.5, onTap: () => _saveForLaterFromApi(context, s, i)),
             ),
           ),
           if (sh)
@@ -407,7 +503,11 @@ ScreenView cartScreen(BuildContext context, AppState s) {
           if (both && view == 'all')
             Padding(
               padding: const EdgeInsets.only(top: 10),
-              child: Btn('Check out $g order · ${idx.length} item${idx.length == 1 ? '' : 's'}', onTap: () => s.toCheckout(g)),
+              child: Row(
+                children: [
+                  Btn('Check out $g order · ${idx.length} item${idx.length == 1 ? '' : 's'}', onTap: () => s.toCheckout(g)),
+                ],
+              ),
             ),
         ],
       ),
@@ -470,7 +570,20 @@ ScreenView cartScreen(BuildContext context, AppState s) {
           : null;
   return ScreenView(
     [
-      Hd('Your cart (${s.cart.length})', right: s.cart.isNotEmpty ? LinkBtn('Clear all', onTap: s.clearCart) : null),
+      Hd(
+        'Your cart (${s.cart.length})',
+        right: s.cart.isNotEmpty
+            ? LinkBtn(
+                'Clear all',
+                onTap: () => _removeCartItemsFromApi(
+                  context,
+                  s,
+                  indices: [for (var i = 0; i < s.cart.length; i++) i],
+                  onLocalRemove: s.clearCart,
+                ),
+              )
+            : null,
+      ),
       if (s.cart.isNotEmpty) ...[
         Padding(
           padding: const EdgeInsets.only(bottom: 10),
@@ -489,7 +602,7 @@ ScreenView cartScreen(BuildContext context, AppState s) {
         if (view != 'bulk') group('parcel', 'Parcel order', 'By courier, small quantities'),
         if (view != 'parcel') group('bulk', 'Bulk order', 'Stock order, box quantities'),
       ] else
-        EmptyState('Your cart is empty', s.saved.isNotEmpty ? 'Your saved lines are below.' : 'Start a parcel or bulk order from Shop.'),
+        _CartApiItemsSection(s: s, savedNotEmpty: s.saved.isNotEmpty),
       ...saved,
     ],
     foot: s.cart.isNotEmpty
@@ -503,6 +616,140 @@ ScreenView cartScreen(BuildContext context, AppState s) {
           )
         : Btn('Go to Shop', onTap: s.shopTab),
   );
+}
+
+class _CartApiItemsSection extends ConsumerStatefulWidget {
+  final AppState s;
+  final bool savedNotEmpty;
+  const _CartApiItemsSection({required this.s, required this.savedNotEmpty});
+
+  @override
+  ConsumerState<_CartApiItemsSection> createState() => _CartApiItemsSectionState();
+}
+
+class _CartApiItemsSectionState extends ConsumerState<_CartApiItemsSection> {
+  bool _synced = false;
+
+  void _syncToLocalCart(List<cart_api.Item> items) {
+    if (_synced || items.isEmpty) return;
+    _synced = true;
+    final s = widget.s;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || s.cart.isNotEmpty) return;
+      for (final item in items) {
+        final p = item.productId;
+        final el = catalog_res.ListElement(
+          id: p.id,
+          brand: p.brand,
+          brandImage: item.brandImage.isNotEmpty ? item.brandImage : p.brandImage,
+          index: p.index,
+          base: p.base,
+          coating: p.coating,
+          lensType: p.lensType,
+          diameter: p.diameter,
+          productCode: p.productCode,
+          customerPrice: item.unitPrice.toDouble(),
+          available: item.stock.status.toLowerCase() != 'out',
+        );
+        final prod = s.registerApiProduct(el, fallbackLensType: LensType.sv);
+        final axisVal = item.axis is num ? (item.axis as num).toInt() : 0;
+        final addVal = item.add is num ? (item.add as num).toDouble() : 0.0;
+        final rx = Rx(sph: item.sph, cyl: item.cyl, axis: axisVal, add: addVal);
+        final eye = item.eye?.toString().toUpperCase();
+        final double qR;
+        final double qL;
+        if (eye == 'R') {
+          qR = item.quantity.toDouble();
+          qL = 0;
+        } else if (eye == 'L') {
+          qR = 0;
+          qL = item.quantity.toDouble();
+        } else if (item.unit.toLowerCase() == 'piece') {
+          qR = item.quantity / 2.0;
+          qL = item.quantity / 2.0;
+        } else {
+          qR = item.quantity.toDouble();
+          qL = item.quantity.toDouble();
+        }
+        final match = Match(p: prod, li: 0, liL: 0, uR: rx, uL: null, mto: prod.rx);
+        final line = s.logic.makeLine(match, qR, qL, asked: rx, askedL: null)..grp = item.orderType.toLowerCase() == 'bulk' ? 'bulk' : 'parcel';
+        _apiCartItemIds[line] = item.id;
+        s.cart.add(line);
+      }
+      s.refresh();
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.c;
+    final cartAsync = ref.watch(cartListProvider);
+
+    return cartAsync.when(
+      loading: () => Padding(
+        padding: const EdgeInsets.symmetric(vertical: 40),
+        child: Center(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const LoaderLens(size: 72),
+              const SizedBox(height: 12),
+              Text('Loading cart...', style: TextStyle(fontSize: 13.5, color: c.ink2)),
+            ],
+          ),
+        ),
+      ),
+      error: (e, st) {
+        log(st.toString());
+        return Padding(
+          padding: const EdgeInsets.symmetric(vertical: 32, horizontal: 16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                'Could not load cart items',
+                style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: c.ink),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                e.toString(),
+                textAlign: TextAlign.center,
+                style: TextStyle(fontSize: 12, color: c.ink2),
+              ),
+              const SizedBox(height: 12),
+              SBtn('Retry', onTap: () {
+                _synced = false;
+                ref.invalidate(cartListProvider);
+              }),
+            ],
+          ),
+        );
+      },
+      data: (res) {
+        final items = res.data.items;
+        if (items.isEmpty) {
+          return EmptyState(
+            'Your cart is empty',
+            widget.savedNotEmpty ? 'Your saved lines are below.' : 'Start a parcel or bulk order from Shop.',
+          );
+        }
+        _syncToLocalCart(items);
+        return Padding(
+          padding: const EdgeInsets.symmetric(vertical: 40),
+          child: Center(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const LoaderLens(size: 72),
+                const SizedBox(height: 12),
+                Text('Loading cart...', style: TextStyle(fontSize: 13.5, color: c.ink2)),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
 }
 
 class _OutlineSmall extends StatelessWidget {
@@ -611,6 +858,9 @@ class PlaceOrderBtn extends ConsumerWidget {
       s.finishPlaced(number: number);
     } catch (e) {
       s.hideLoader();
+      if (e is CheckoutException && e.savedForLater) {
+        s.moveGroupToSaved(s.checkoutGroup);
+      }
       s.toast(checkoutErrorText(e));
     }
   }
@@ -777,6 +1027,23 @@ ScreenView placedScreen(BuildContext context, AppState s) {
 
 // ---------------------------------------------------------------- orders
 
+const Set<String> _cancellableOrderStatuses = {
+  'PLACED',
+  'RECEIVED',
+  'AWAITING_STOCK',
+  'AVAILABILITY_CHECKED',
+  'CONFIRMED',
+  'PICKING',
+};
+
+/// Orders can only be cancelled up to `PICKING`; from `PACKING` onwards
+/// (`PACKING`, `DISPATCHED`, `DELIVERED`, `CANCELLED`), cancellation is disallowed.
+bool canCancelOrderStatus(String? status, {bool isDeleted = false}) {
+  if (isDeleted) return false;
+  final normalized = (status ?? '').trim().toUpperCase().replaceAll(' ', '_');
+  return _cancellableOrderStatuses.contains(normalized);
+}
+
 ScreenView ordersScreen(BuildContext context, AppState s) => ScreenView([
       OrdersScreenWidget(s: s),
     ]);
@@ -851,17 +1118,17 @@ class OrdersScreenWidget extends ConsumerWidget {
           ),
         ],
       ),
-      data: (res) => _buildOrdersList(context, ref, res.data?.list),
+      data: (page) => _buildOrdersList(context, ref, page),
     );
   }
 
   Widget _buildOrdersList(
     BuildContext context,
     WidgetRef ref,
-    List<ListElement>? apiOrders,
+    PagedList<OrderListResModel, ListElement> page,
   ) {
     final c = context.c;
-    final orders = apiOrders ?? [];
+    final orders = page.items;
 
     if (orders.isEmpty) {
       return Column(
@@ -889,6 +1156,11 @@ class OrdersScreenWidget extends ConsumerWidget {
         Gap([
           for (final o in orders) _buildApiOrderCard(context, ref, o, c),
         ]),
+        PageEndLoader(
+          hasMore: page.hasMore,
+          loading: page.loadingMore,
+          onLoadMore: () => ref.read(orderListProvider.notifier).loadMore(),
+        ),
       ],
     );
   }
@@ -903,9 +1175,7 @@ class OrdersScreenWidget extends ConsumerWidget {
     final dateStr = _formatDate(o);
     final statusStr = _statusText(o.status);
     final statusK = _statusKind(o.status);
-    final statusUpper = o.status?.trim().toUpperCase();
-    final isCancelled = (statusUpper == 'CANCELLED') || (o.isDeleted == true);
-    final isDelivered = statusUpper == 'DELIVERED';
+    final isCancelled = (o.status?.toUpperCase() == 'CANCELLED') || (o.isDeleted == true);
     final isStockWait = !isCancelled && (o.isStockWait == true || o.status?.toUpperCase() == 'AWAITING_STOCK');
     final isUrgent = !isCancelled && o.isUrgent == true;
     final orderType = (!isCancelled && o.orderType != null && o.orderType!.isNotEmpty) ? titlecase(o.orderType!) : null;
@@ -1154,7 +1424,7 @@ class OrdersScreenWidget extends ConsumerWidget {
                   'Invoice PDF',
                   onTap: () => s.info('Invoice PDF opens here, ready to share'),
                 ),
-                if (!isCancelled && !isDelivered)
+                if (canCancelOrderStatus(o.status, isDeleted: o.isDeleted == true))
                   GestureDetector(
                     onTap: () => _showCancelOrderDialog(context, ref, o),
                     child: Container(
@@ -1365,7 +1635,8 @@ class OrdersScreenWidget extends ConsumerWidget {
                                         ),
                                       ),
                                       const TextSpan(
-                                        text: 'Lenses not currently in stock will be removed from this order (partial stock will be adjusted to available quantities).',
+                                        text:
+                                            'Lenses not currently in stock will be removed from this order (partial stock will be adjusted to available quantities).',
                                       ),
                                     ],
                                   ),
@@ -1449,7 +1720,8 @@ class OrdersScreenWidget extends ConsumerWidget {
                                         ),
                                       ),
                                       const TextSpan(
-                                        text: 'The full amount corresponding to any dropped lenses will be immediately credited back to your account ledger balance.',
+                                        text:
+                                            'The full amount corresponding to any dropped lenses will be immediately credited back to your account ledger balance.',
                                       ),
                                     ],
                                   ),
@@ -1663,6 +1935,7 @@ class OrdersScreenWidget extends ConsumerWidget {
   }
 
   void _showCancelOrderDialog(BuildContext context, WidgetRef ref, ListElement o) {
+    if (!canCancelOrderStatus(o.status, isDeleted: o.isDeleted == true)) return;
     final c = context.c;
     final isDark = c.dark;
     final orderNum = (o.orderNumber != null && o.orderNumber!.isNotEmpty)

@@ -141,7 +141,7 @@ void main() {
         overrides: [
           brandsProvider.overrideWith((ref) async => const []),
           notificationUnreadCountProvider.overrideWith((ref) async => mockUnreadRes),
-          notificationsProvider.overrideWith((ref) async => mockRes),
+          notificationsProvider.overrideWith(() => _FakeNotifications(() async => mockRes)),
           notificationMarkReadProvider.overrideWith((ref, id) async {
             await Future<void>.delayed(const Duration(milliseconds: 50));
             markedIds.add(id);
@@ -233,7 +233,7 @@ void main() {
               'data': {'unread_count': allReadOnServer ? 0 : 2},
             });
           }),
-          notificationsProvider.overrideWith((ref) async {
+          notificationsProvider.overrideWith(() => _FakeNotifications(() async {
             return NotificationsResModel.fromJson({
               'message': 'Notifications fetched successfully',
               'code': 0,
@@ -264,7 +264,7 @@ void main() {
                 ],
               },
             });
-          }),
+          })),
           notificationAllMarkReadProvider.overrideWith((ref) async {
             await Future<void>.delayed(const Duration(milliseconds: 50));
             markAllCalled++;
@@ -340,7 +340,7 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
-          notificationsProvider.overrideWith((ref) async => mockRes),
+          notificationsProvider.overrideWith(() => _FakeNotifications(() async => mockRes)),
           notificationMarkReadProvider.overrideWith((ref, id) async {
             await Future<void>.delayed(const Duration(milliseconds: 50));
             return NotificationMarkReadResModel.fromJson({
@@ -376,4 +376,13 @@ void main() {
     await tester.pump(const Duration(seconds: 5));
     state.dispose();
   });
+}
+
+/// Serves one answer as the only page, in place of GET /customer/notifications/list.
+class _FakeNotifications extends NotificationsNotifier {
+  final Future<NotificationsResModel> Function() _load;
+  _FakeNotifications(this._load);
+
+  @override
+  Future<NotificationsResModel> fetchPage(int page, int limit) => _load();
 }

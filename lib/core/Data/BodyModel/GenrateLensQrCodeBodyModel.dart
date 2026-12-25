@@ -12,27 +12,35 @@ class GenrateLensQrCodeBodyModel {
     String? productId;
     String? eye;
     Rx? rx;
+    String? productLId;
+    Rx? rxL;
     String? label;
 
     GenrateLensQrCodeBodyModel({
         this.productId,
         this.eye,
         this.rx,
+        this.productLId,
+        this.rxL,
         this.label,
     });
 
     factory GenrateLensQrCodeBodyModel.fromJson(Map<String, dynamic> json) => GenrateLensQrCodeBodyModel(
-        productId: json["productId"],
-        eye: json["eye"],
+        productId: json["productId"]?.toString(),
+        eye: json["eye"]?.toString(),
         rx: json["rx"] == null ? null : Rx.fromJson(json["rx"]),
-        label: json["label"],
+        productLId: json["productLId"]?.toString(),
+        rxL: json["rxL"] == null ? null : Rx.fromJson(json["rxL"]),
+        label: json["label"]?.toString(),
     );
 
     Map<String, dynamic> toJson() => {
         if (productId != null) "productId": productId,
         if (eye != null) "eye": eye,
         if (rx != null) "rx": rx!.toJson(),
-        if (label != null) "label": label,
+        "productLId": productLId,
+        "rxL": rxL?.toJson(),
+        if (label != null && label!.trim().isNotEmpty) "label": label!.trim(),
     };
 
     @override
@@ -43,10 +51,12 @@ class GenrateLensQrCodeBodyModel {
             productId == other.productId &&
             eye == other.eye &&
             rx == other.rx &&
+            productLId == other.productLId &&
+            rxL == other.rxL &&
             label == other.label;
 
     @override
-    int get hashCode => Object.hash(productId, eye, rx, label);
+    int get hashCode => Object.hash(productId, eye, rx, productLId, rxL, label);
 }
 
 class Rx {

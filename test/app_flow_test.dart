@@ -706,11 +706,11 @@ final steps = <({String name, int wait, void Function(AppState) run})>[
     },
   ),
   (
+    // The Brands lens-type chips were removed (18 Dec 2026); the step stays so the steps line up with the
+    // reference file, which does not compare the filter.
     name: 'bfilt PROG',
     wait: 40,
-    run: (AppState s) {
-      s.setBrandFilter('PROG');
-    },
+    run: (AppState s) {},
   ),
   (
     name: 'brand BOLD',

@@ -34,6 +34,21 @@ String addToCartErrorText(Object e) {
   return 'Could not add this lens to the cart. Try again.';
 }
 
+/// POST /customer/order/add-to-cart for one or more pre-built [items].
+/// Throws [AddToCartException] when the server answers with `error: true`.
+Future<void> postCartItems(
+  AuthService service, {
+  required List<AddToCartBodyItem> items,
+  String unit = 'pair',
+  String orderType = 'parcel',
+}) async {
+  final res = await service.addToCart(items: items, unit: unit, orderType: orderType);
+  if (res.error == true) {
+    final m = res.message?.trim() ?? '';
+    throw AddToCartException(m.isNotEmpty ? m : 'Could not add this lens to the cart.');
+  }
+}
+
 /// POST /customer/order/add-to-cart for one lens with the saved power.
 ///
 /// Same power in both eyes: one item, counted in the draft's unit. Different powers (progressive,
@@ -52,9 +67,5 @@ Future<void> postCartDraft(AuthService service, {required String productId, requ
 
   final left = d.left;
   final items = left == null ? [item(d.right)] : [item(d.right, unit: 'piece'), item(left, unit: 'piece')];
-  final res = await service.addToCart(items: items, unit: d.unit);
-  if (res.error == true) {
-    final m = res.message?.trim() ?? '';
-    throw AddToCartException(m.isNotEmpty ? m : 'Could not add this lens to the cart.');
-  }
+  await postCartItems(service, items: items, unit: d.unit);
 }

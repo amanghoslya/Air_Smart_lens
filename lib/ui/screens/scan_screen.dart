@@ -1,62 +1,55 @@
 import 'dart:io' show Platform;
-
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
-
+import '../../Screens/Home_Screen/Provider/qrProvider.dart';
+import '../../core/Data/responseModel/QrCodeResModel.dart';
+import '../../core/format.dart';
 import '../../core/models.dart';
 import '../../state/app_scope.dart';
 import '../../state/app_state.dart';
+import '../icons.dart';
+import '../lens3d.dart' show LoaderLens;
 import '../parts.dart';
+import '../sheets.dart';
 import '../shell.dart';
 import '../theme.dart';
 import '../widgets.dart';
 
-// ---------------------------------------------------------------- Scan QR (30 Oct)
-// Side menu › Scan QR. A QR code holds one lens, range and power (pair, right eye or left eye) as plain text
-// (VOC1|…), so it is read against the catalogue on the phone and works offline. Scanning opens the product page with
-// everything filled in; the customer types the quantity and taps Add to cart.
-// The prototype has no camera, so it shows sample codes to tap; the app uses the phone's camera (mobile_scanner) and
-// keeps the codes made on this phone and the samples below it, plus a field to type the code printed under a QR.
+// ---------------------------------------------------------------- Scan QR
 
 ScreenView scanScreen(BuildContext context, AppState s) {
   final mine = [
     for (final c in s.myQR)
       if (s.qrInfo(c) != null) s.qrInfo(c)!,
   ];
-  final samples = [
-    for (final c in s.data.scanSamples)
-      if (s.qrInfo(c) != null) s.qrInfo(c)!,
-  ];
   return ScreenView([
     const Hd('Scan QR', right: BagBtn()),
     const _Camera(),
     const Muted(
-      'The lens, range and power open filled in. You only type the quantity. Reading the code works offline.',
+      'Scan any lens QR code to resolve its power, add it straight to your cart, and place your order.',
       align: TextAlign.center,
       margin: EdgeInsets.only(top: 10),
     ),
+    _ApiSavedQrList(s: s),
     if (mine.isNotEmpty) ...[
       const Sec('QR codes you made · tap to open'),
       Gap([for (final i in mine) _CodeCard(i)]),
     ],
-    const Sec('Sample codes · tap to open'),
-    Gap([for (final i in samples) _CodeCard(i)]),
-    const Muted('Make your own on the power screen of any lens: Make a QR code for this power.', margin: EdgeInsets.only(top: 10)),
-    const Sec("QR won't read? Type the code under it"),
+    const Muted('Make your own on any product page: Generate QR code.', margin: EdgeInsets.only(top: 10)),
+    const Sec("QR won't read? Enter code or QR ID"),
     const _TypeCode(),
   ], foot: s.cart.isNotEmpty ? Btn('Check out (${s.cart.length})', onTap: () => s.go('cart')) : null);
 }
 
-/// The camera, with the four corner marks of the prototype's `.qrcam` over it. A code is read once; the product
-/// page then opens and this screen (and the camera) closes.
-class _Camera extends StatefulWidget {
+class _Camera extends ConsumerStatefulWidget {
   const _Camera();
   @override
-  State<_Camera> createState() => _CameraState();
+  ConsumerState<_Camera> createState() => _CameraState();
 }
 
-class _CameraState extends State<_Camera> {
+class _CameraState extends ConsumerState<_Camera> {
   // widget tests have no camera plugin
   static final bool _noCamera = !kIsWeb && Platform.environment.containsKey('FLUTTER_TEST');
   late final MobileScannerController _ctl = MobileScannerController(
@@ -64,6 +57,7 @@ class _CameraState extends State<_Camera> {
     formats: const [BarcodeFormat.qrCode],
     detectionSpeed: DetectionSpeed.noDuplicates,
   );
+  bool _busy = false;
   bool _done = false;
 
   @override
@@ -72,28 +66,37 @@ class _CameraState extends State<_Camera> {
     super.dispose();
   }
 
-  void _onDetect(BarcodeCapture cap) {
-    if (_done) return;
+  Future<void> _onDetect(BarcodeCapture cap) async {
+    if (_done || _busy) return;
+    final s = AppScope.read(context);
     for (final b in cap.barcodes) {
-      final v = b.rawValue;
-      if (v == null || !v.startsWith('VOC1|')) continue;
-      _done = AppScope.read(context).openScan(v);
-      if (_done) _ctl.stop();
+      final v = b.rawValue?.trim();
+      if (v == null || v.isEmpty) continue;
+      _busy = true;
+      final ok = await resolveAndAddScannedQr(ref, s, v);
+      if (!mounted) return;
+      if (ok) {
+        _done = true;
+        _ctl.stop();
+      } else {
+        Future.delayed(const Duration(seconds: 2), () {
+          if (mounted) _busy = false;
+        });
+      }
       return;
     }
-    if (cap.barcodes.isNotEmpty) AppScope.read(context).toast('This QR code is not a Vishal lens code');
   }
 
   Widget _hint(BuildContext context, String text) => Center(
-    child: Padding(
-      padding: const EdgeInsets.all(24),
-      child: Text(
-        text,
-        textAlign: TextAlign.center,
-        style: const TextStyle(fontSize: 12.5, height: 1.4, color: Colors.white),
-      ),
-    ),
-  );
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Text(
+            text,
+            textAlign: TextAlign.center,
+            style: const TextStyle(fontSize: 12.5, height: 1.4, color: Colors.white),
+          ),
+        ),
+      );
 
   @override
   Widget build(BuildContext context) {
@@ -165,19 +168,124 @@ class _Corners extends CustomPainter {
   bool shouldRepaint(_Corners old) => false;
 }
 
+class _ApiSavedQrList extends ConsumerWidget {
+  final AppState s;
+  const _ApiSavedQrList({required this.s});
+
+  String _rxText(QrCodeRecord rec) {
+    final r = rec.rx;
+    if (r == null) return '';
+    final parts = <String>[
+      'SPH ${fmt((r.sph ?? 0).toDouble())}',
+      if ((r.cyl ?? 0) != 0) 'CYL ${fmt((r.cyl ?? 0).toDouble())}',
+      if ((r.axis ?? 0) != 0) '×${r.axis}°',
+      if ((r.add ?? 0) != 0) 'ADD ${fmt((r.add ?? 0).toDouble())}',
+    ];
+    return parts.join(' · ');
+  }
+
+  Future<void> _confirmDelete(BuildContext context, WidgetRef ref, AppState s, QrCodeRecord rec) async {
+    final id = rec.id;
+    if (id == null || id.isEmpty) return;
+    final name = rec.label?.isNotEmpty == true ? rec.label! : (rec.productName ?? rec.brand ?? 'this QR code');
+    final ok = await showConfirmDialog(
+      context,
+      icon: Icons.delete_outline_rounded,
+      title: 'Delete QR code?',
+      message: 'Are you sure you want to delete "$name"?',
+    );
+    if (ok == true) {
+      await deleteSavedQr(ref, s, id);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final c = context.c;
+    final asyncQrs = ref.watch(qrListProvider);
+
+    return asyncQrs.when(
+      loading: () => const Padding(
+        padding: EdgeInsets.symmetric(vertical: 16),
+        child: Center(child: LoaderLens(size: 56)),
+      ),
+      error: (_, __) => const SizedBox.shrink(),
+      data: (items) {
+        if (items.isEmpty) return const SizedBox.shrink();
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const Sec('Saved QR codes · tap to add to cart'),
+            Gap([
+              for (final rec in items)
+                Pressable(
+                  onTap: () => openAndAddSavedQrRecord(ref, s, rec),
+                  child: Container(
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(color: c.card, borderRadius: BorderRadius.circular(14), boxShadow: c.e1),
+                    child: Row(
+                      children: [
+                        QrView(rec.toQrPayload(), size: 72),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                rec.productName ?? rec.brand ?? 'Saved lens QR',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: c.ink),
+                              ),
+                              if (rec.label?.isNotEmpty == true)
+                                Text(
+                                  rec.label!,
+                                  style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: c.ink2),
+                                ),
+                              Text(
+                                '${rec.eye == 'R' ? 'Right eye' : rec.eye == 'L' ? 'Left eye' : 'BE · both eyes'}${rec.lensType != null ? ' · ${rec.lensType}' : ''}',
+                                style: TextStyle(fontSize: 11.5, color: c.ink2),
+                              ),
+                              const SizedBox(height: 3),
+                              Text(
+                                _rxText(rec),
+                                style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: c.ink, fontFeatures: kTabular),
+                              ),
+                            ],
+                          ),
+                        ),
+                        if (rec.id != null && rec.id!.isNotEmpty)
+                          IconBtn(
+                            Ic.trash,
+                            size: 18,
+                            label: 'Delete QR code',
+                            onTap: () => _confirmDelete(context, ref, s, rec),
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
+            ]),
+          ],
+        );
+      },
+    );
+  }
+}
+
 /// `.env`: a code card, the QR on the left and the lens, range and power beside it. Tap to open it.
-class _CodeCard extends StatelessWidget {
+class _CodeCard extends ConsumerWidget {
   final QrInfo i;
   const _CodeCard(this.i);
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final s = AppScope.of(context);
     final c = context.c;
     return Semantics(
       button: true,
       label: '${i.name}, ${i.pw.join(', ')}',
       child: Pressable(
-        onTap: () => s.openScan(i.code),
+        onTap: () => resolveAndAddScannedQr(ref, s, i.code),
         child: Container(
           padding: const EdgeInsets.all(12),
           decoration: BoxDecoration(color: c.card, borderRadius: BorderRadius.circular(14), boxShadow: c.e1),
@@ -214,13 +322,13 @@ class _CodeCard extends StatelessWidget {
   }
 }
 
-class _TypeCode extends StatefulWidget {
+class _TypeCode extends ConsumerStatefulWidget {
   const _TypeCode();
   @override
-  State<_TypeCode> createState() => _TypeCodeState();
+  ConsumerState<_TypeCode> createState() => _TypeCodeState();
 }
 
-class _TypeCodeState extends State<_TypeCode> {
+class _TypeCodeState extends ConsumerState<_TypeCode> {
   final _t = TextEditingController();
   final _f = FocusNode();
   @override
@@ -230,8 +338,10 @@ class _TypeCodeState extends State<_TypeCode> {
     super.dispose();
   }
 
-  void _open() {
-    if (!AppScope.read(context).openScan(_t.text.trim())) _f.requestFocus();
+  Future<void> _open() async {
+    final s = AppScope.read(context);
+    final ok = await resolveAndAddScannedQr(ref, s, _t.text.trim());
+    if (!ok && mounted) _f.requestFocus();
   }
 
   @override
@@ -249,7 +359,7 @@ class _TypeCodeState extends State<_TypeCode> {
             onSubmitted: (_) => _open(),
             style: TextStyle(fontSize: 14, color: c.ink, fontFeatures: kTabular),
             decoration: InputDecoration(
-              hintText: 'VOC1|1|P|0|-2.50|-0.75|180|0.00',
+              hintText: 'QR ID, JSON payload, or VOC1|...',
               hintStyle: TextStyle(color: c.ink2),
               filled: true,
               fillColor: c.card,

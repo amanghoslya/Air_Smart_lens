@@ -16,6 +16,7 @@ import '../icons.dart';
 import '../lens3d.dart' show LoaderLens;
 import '../shell.dart';
 import '../theme.dart';
+import '../page_end_loader.dart';
 import '../widgets.dart';
 
 ScreenView notificationsScreen(BuildContext context, AppState s) => ScreenView([
@@ -205,8 +206,8 @@ class _NotificationsScreenWidgetState extends ConsumerState<NotificationsScreenW
           ),
         ],
       ),
-      data: (res) {
-        final items = res.data?.list ?? const <NotificationItem>[];
+      data: (page) {
+        final items = page.items;
         if (items.isEmpty) {
           return Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -239,7 +240,7 @@ class _NotificationsScreenWidgetState extends ConsumerState<NotificationsScreenW
 
         final localUnreadCount = items.where((x) => !_isRead(x)).length;
         final locallyReadFromServer = items.where((x) => !(x.isRead ?? false) && x.id != null && _readIds.contains(x.id)).length;
-        final serverUnread = res.data?.unreadCount;
+        final serverUnread = page.first.data?.unreadCount;
         final remainingServerUnread = serverUnread == null ? 0 : (serverUnread - locallyReadFromServer).clamp(0, serverUnread);
         final unreadCount = math.max(localUnreadCount, remainingServerUnread);
         final filtered = _filter == _NotificationFilter.unread ? items.where((x) => !_isRead(x)).toList() : items;
@@ -318,6 +319,12 @@ class _NotificationsScreenWidgetState extends ConsumerState<NotificationsScreenW
                     ),
                 ]),
               ],
+            // Also under "All caught up": with the Unread filter, older pages may still hold unread updates.
+            PageEndLoader(
+              hasMore: page.hasMore,
+              loading: page.loadingMore,
+              onLoadMore: () => ref.read(notificationsProvider.notifier).loadMore(),
+            ),
           ],
         );
       },

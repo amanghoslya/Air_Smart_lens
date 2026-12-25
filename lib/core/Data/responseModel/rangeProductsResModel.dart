@@ -148,7 +148,7 @@ class RangeProductItem {
   });
 
   factory RangeProductItem.fromJson(Map<String, dynamic> json) => RangeProductItem(
-        id: (json['_id'] ?? json['id'])?.toString(),
+        id: (json['_id'] ?? json['id'] ?? json['product_id'] ?? json['productId'])?.toString(),
         productName: (json['product_name'] ?? json['productName'])?.toString(),
         productCode: (json['product_code'] ?? json['productCode'])?.toString(),
         brand: json['brand']?.toString(),

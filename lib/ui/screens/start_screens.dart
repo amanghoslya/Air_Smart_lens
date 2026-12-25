@@ -21,6 +21,7 @@ import '../lens3d.dart' show LoaderLens;
 import '../media_popup.dart';
 import '../shell.dart';
 import '../theme.dart';
+import '../page_end_loader.dart';
 import '../widgets.dart';
 import '../wishlist_heart.dart';
 
@@ -88,6 +89,7 @@ ScreenView homeScreen(BuildContext context, AppState s) {
             ),
           ),
           // 3 Nov: search beside favorites and the cart
+          IconBtn(Ic.qr, label: 'Scan QR', onTap: s.openScanScreen),
           SearchBtn(onTap: s.toSearch),
           Consumer(
             builder: (context, ref, _) {
@@ -163,13 +165,13 @@ class ApiMediaStrip extends ConsumerWidget {
     final s = AppScope.of(context);
     final c = context.c;
     return ref.watch(mediaProvider).when(
-          data: (list) => list.isEmpty
+          data: (page) => page.items.isEmpty
               ? fallback
               : Strip(
                   gap: 10,
                   padding: const EdgeInsets.only(bottom: 4),
                   children: [
-                    for (final MediaItem m in list)
+                    for (final MediaItem m in page.items)
                       _PosterTile(
                         url: m.cover,
                         title: (m.title ?? '').trim().isNotEmpty ? m.title!.trim() : s.tr(m.isVideo ? 'Video' : 'Poster'),
@@ -177,6 +179,18 @@ class ApiMediaStrip extends ConsumerWidget {
                         video: m.isVideo,
                         onTap: () => m.isVideo ? showVideoPopup(context, m) : showPosterPopup(context, m),
                       ),
+                    // Scrolling the row to its end loads the next posters and videos.
+                    PageEndLoader(
+                      hasMore: page.hasMore,
+                      loading: page.loadingMore,
+                      extent: 200,
+                      onLoadMore: () => ref.read(mediaProvider.notifier).loadMore(),
+                      loader: const SizedBox(
+                        width: 64,
+                        height: _PosterTile.cardHeight,
+                        child: Center(child: LoaderLens(size: 44)),
+                      ),
+                    ),
                   ],
                 ),
           error: (e, st) => fallback,

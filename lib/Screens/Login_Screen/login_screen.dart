@@ -2,6 +2,7 @@ import 'dart:developer';
 
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 import 'package:pinput/pinput.dart';
@@ -14,6 +15,42 @@ import '../../state/app_state.dart';
 import '../../ui/shell.dart';
 import '../../ui/theme.dart';
 import '../../ui/widgets.dart';
+
+/// Holds the device approval code when Send OTP reports the device is not approved yet.
+/// Null means the card stays hidden.
+final deviceApprovalCodeProvider = StateProvider.autoDispose<String?>((ref) => null);
+
+String? _extractDeviceApprovalCode({
+  String? message,
+  dynamic data,
+  required String fallbackDeviceId,
+}) {
+  final msg = (message ?? '').toLowerCase();
+  final isUnapproved = msg.contains('not approved') ||
+      msg.contains('approve') && msg.contains('device') ||
+      msg.contains('unapproved') ||
+      msg.contains('device approval');
+
+  String? code;
+  if (data is Map) {
+    final raw = data['approval_code'] ??
+        data['approvalCode'] ??
+        data['device_approval_code'] ??
+        data['device_code'] ??
+        data['deviceCode'];
+    if (raw != null && raw.toString().trim().isNotEmpty) {
+      code = raw.toString().trim();
+    }
+  }
+
+  if (code != null) return code;
+  if (!isUnapproved) return null;
+
+  final match = RegExp(r'\b([A-Z0-9]{3,4}-[A-Z0-9]{3,4})\b').firstMatch(message ?? '');
+  if (match != null) return match.group(1);
+
+  return fallbackDeviceId;
+}
 
 ScreenView loginScreen(BuildContext context, AppState s) => ScreenView([
       const Hd(''),
@@ -116,22 +153,43 @@ class LoginFooterButton extends ConsumerWidget {
     }
 
     s.showLoader('Sending OTP...', null);
+    ref.read(deviceApprovalCodeProvider.notifier).state = null;
+    String deviceId = '';
     try {
-      final deviceId = await DeviceHelper.getDeviceId();
+      deviceId = await DeviceHelper.getDeviceId();
       final service = ref.read(authServiceProvider);
       final res = await service.sendOTP(phone: mobile, deviceId: deviceId);
       s.hideLoader();
       if (res.code == 0 || res.error == false) {
+        ref.read(deviceApprovalCodeProvider.notifier).state = null;
         s.loginCode = '';
         s.setLoginOtpSent(true);
         s.toast(res.message ?? 'OTP sent successfully');
       } else {
+        final approvalCode = _extractDeviceApprovalCode(
+          message: res.message,
+          data: res.data,
+          fallbackDeviceId: deviceId,
+        );
+        if (approvalCode != null) {
+          ref.read(deviceApprovalCodeProvider.notifier).state = approvalCode;
+        }
         s.toast(res.message ?? 'Failed to send OTP');
       }
     } catch (e) {
       s.hideLoader();
       if (e is DioException) {
-        s.toast(getDioErrorMessage(e));
+        final msg = getDioErrorMessage(e);
+        final resData = e.response?.data;
+        final approvalCode = _extractDeviceApprovalCode(
+          message: msg,
+          data: resData is Map ? (resData['data'] ?? resData) : null,
+          fallbackDeviceId: deviceId,
+        );
+        if (approvalCode != null) {
+          ref.read(deviceApprovalCodeProvider.notifier).state = approvalCode;
+        }
+        s.toast(msg);
       } else {
         s.toast(e.toString());
       }
@@ -246,6 +304,7 @@ class _LoginFormState extends ConsumerState<LoginForm> {
   Widget build(BuildContext context) {
     final c = context.c;
     final isOtpSent = widget.s.loginOtpSent;
+    final approvalCode = ref.watch(deviceApprovalCodeProvider);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -287,6 +346,10 @@ class _LoginFormState extends ConsumerState<LoginForm> {
           onChanged: (_) => _sync(),
           style: TextStyle(fontSize: 14, color: c.ink, fontFeatures: kTabular),
         ),
+        if (!isOtpSent && approvalCode != null && approvalCode.isNotEmpty) ...[
+          const SizedBox(height: 18),
+          _DeviceApprovalCard(code: approvalCode, s: widget.s),
+        ],
         if (isOtpSent) ...[
           const SizedBox(height: 18),
           eyebrow(context, 'One-time code'),
@@ -339,6 +402,133 @@ class _LoginFormState extends ConsumerState<LoginForm> {
           ),
         ],
       ],
+    );
+  }
+}
+
+class _DeviceApprovalCard extends StatelessWidget {
+  final String code;
+  final AppState s;
+  const _DeviceApprovalCard({required this.code, required this.s});
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.c;
+    final isDark = c.dark;
+    final bgColor = isDark ? const Color(0xFF332919) : const Color(0xFFFFF8E8);
+    final borderColor = isDark ? const Color(0xFF5A4520) : const Color(0xFFEBD39D);
+    final accentColor = isDark ? const Color(0xFFE5A93C) : const Color(0xFFB45309);
+    final innerBg = isDark ? const Color(0xFF1E222B) : Colors.white;
+    final innerBorder = isDark ? const Color(0xFF343A46) : const Color(0xFFE5DFD5);
+
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: bgColor,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: borderColor),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Padding(
+                padding: const EdgeInsets.only(top: 1),
+                child: Icon(Icons.error_outline_rounded, size: 18, color: accentColor),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Call Vishal to approve this device',
+                      style: TextStyle(
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w700,
+                        color: accentColor,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      'This device is not approved yet. Call Vishal to approve this device and tell them the code $code.',
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        height: 1.4,
+                        color: isDark ? const Color(0xFFE8DCC8) : c.ink,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+            decoration: BoxDecoration(
+              color: innerBg,
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(color: innerBorder),
+            ),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'DEVICE APPROVAL CODE',
+                        style: TextStyle(
+                          fontSize: 9.5,
+                          fontWeight: FontWeight.w600,
+                          letterSpacing: 0.8,
+                          color: c.ink2,
+                        ),
+                      ),
+                      const SizedBox(height: 3),
+                      Text(
+                        code,
+                        style: TextStyle(
+                          fontSize: 17,
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: 1.4,
+                          color: c.ink,
+                          fontFeatures: kTabular,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 10),
+                GestureDetector(
+                  onTap: () {
+                    Clipboard.setData(ClipboardData(text: code));
+                    s.toast('Code copied');
+                  },
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(999),
+                      border: Border.all(color: isDark ? const Color(0xFF4B5563) : c.line),
+                    ),
+                    child: Text(
+                      'Copy',
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w600,
+                        color: c.ink,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

@@ -56,7 +56,7 @@ class CreditHistoryState {
 
 class CreditHistoryNotifier extends StateNotifier<CreditHistoryState> {
   final Ref ref;
-  static const pageSize = 20;
+  static const pageSize = 10;
 
   /// Bumped on every first-page load, so a reply for an old filter is dropped.
   int _req = 0;

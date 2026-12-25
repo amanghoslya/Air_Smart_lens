@@ -2,7 +2,6 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../Screens/Browse_Screen/Provider/wishlistProvider.dart';
-import '../Screens/Home_Screen/Provider/catalogProvider.dart';
 import '../core/AuthService/AuthServiceProvider.dart';
 import '../core/Data/responseModel/WishlistFetchedResModel.dart' as wl;
 import '../core/models.dart';
@@ -66,8 +65,9 @@ class WishlistHeart extends ConsumerWidget {
     s.setWishApi(id, add);
     try {
       await postWishlist(container.read(authServiceProvider), id, add: add);
+      // The Brand screen's list is not fetched again: its pages would start over from page 1,
+      // and the heart already shows this tap through `s.wishApi`.
       container.invalidate(wishlistProvider);
-      container.invalidate(brandCatalogProvider);
       s.toast(add ? 'Saved to favorites' : 'Removed from favorites');
     } catch (e) {
       s.unsetWishApi(id, before);
