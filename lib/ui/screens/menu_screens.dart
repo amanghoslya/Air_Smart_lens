@@ -3,6 +3,11 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../Screens/Browse_Screen/Provider/creditHistoryProvider.dart';
 import '../../Screens/Browse_Screen/Provider/subCustomersProvider.dart';
+import '../../Screens/Home_Screen/Provider/cartListProvider.dart';
+import '../../Screens/Home_Screen/Provider/deleteSavedProvider.dart';
+import '../../Screens/Home_Screen/Provider/getSaveLetterProvider.dart';
+import '../../Screens/Home_Screen/Provider/moveToCartProvider.dart';
+import '../../Screens/Home_Screen/Provider/priceListProvider.dart';
 import '../../core/AuthService/AuthServiceProvider.dart';
 import '../../core/Data/responseModel/SubCustomersResModel.dart';
 import '../../core/Data/responseModel/creditHistoryResModel.dart';
@@ -26,6 +31,213 @@ Widget _miThumb(BuildContext context, String k) => ThumbBox(child: SvgIcon(Ic.mi
 
 // ---------------------------------------------------------------- pre-orders
 
+class _PreorderSavedForLaterSection extends ConsumerStatefulWidget {
+  final AppState s;
+  const _PreorderSavedForLaterSection({required this.s});
+
+  @override
+  ConsumerState<_PreorderSavedForLaterSection> createState() => _PreorderSavedForLaterSectionState();
+}
+
+class _PreorderSavedForLaterSectionState extends ConsumerState<_PreorderSavedForLaterSection> {
+  final Set<String> _busyIds = {};
+  final Set<String> _removedIds = {};
+
+  Future<void> _moveToCart(String savedId) async {
+    if (_busyIds.contains(savedId)) return;
+    setState(() => _busyIds.add(savedId));
+    try {
+      final res = await ref.read(moveToCartProvider(savedId).future);
+      if (!mounted) return;
+      if (res.error == true) {
+        setState(() => _busyIds.remove(savedId));
+        widget.s.toast(res.message ?? 'Could not move to cart');
+        return;
+      }
+      setState(() {
+        _busyIds.remove(savedId);
+        _removedIds.add(savedId);
+      });
+      ref.invalidate(getSaveLetterProvider);
+      ref.invalidate(cartListProvider);
+      widget.s.toast(res.message ?? 'Moved to cart');
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _busyIds.remove(savedId));
+      widget.s.toast('Could not move to cart');
+    }
+  }
+
+  Future<void> _deleteSaved(String savedId) async {
+    if (_busyIds.contains(savedId)) return;
+    setState(() => _busyIds.add(savedId));
+    try {
+      final res = await ref.read(deleteSavedProvider(savedId).future);
+      if (!mounted) return;
+      if (res.error == true) {
+        setState(() => _busyIds.remove(savedId));
+        widget.s.toast(res.message ?? 'Could not remove saved item');
+        return;
+      }
+      setState(() {
+        _busyIds.remove(savedId);
+        _removedIds.add(savedId);
+      });
+      ref.invalidate(getSaveLetterProvider);
+      widget.s.toast(res.message ?? 'Removed from saved for later');
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _busyIds.remove(savedId));
+      widget.s.toast('Could not remove saved item');
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.c;
+    final savedAsync = ref.watch(getSaveLetterProvider);
+    final res = savedAsync.valueOrNull;
+
+    if (savedAsync.isLoading && res == null) {
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 48),
+        child: Center(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const LoaderLens(size: 56),
+              const SizedBox(height: 12),
+              Text('Loading saved items...', style: TextStyle(fontSize: 13, color: c.ink2)),
+            ],
+          ),
+        ),
+      );
+    }
+
+    if (res == null) return const SizedBox.shrink();
+
+    final items = (res.data?.list ?? const []).where((e) => e.id == null || !_removedIds.contains(e.id)).toList();
+    if (items.isEmpty) {
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 48, horizontal: 24),
+        child: Center(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              SvgIcon(Ic.mi['preorder'] ?? Ic.rx, size: 36, color: c.ink2),
+              const SizedBox(height: 12),
+              Text(
+                'No saved items yet',
+                style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: c.ink),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                'Items you save for later from your cart will appear here.',
+                textAlign: TextAlign.center,
+                style: TextStyle(fontSize: 13, color: c.ink2),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Sec('Saved for later · ${items.length}', margin: const EdgeInsets.only(top: 10, bottom: 8)),
+        Gap([
+          for (final item in items)
+            () {
+              final savedId = item.id ?? '';
+              final isBusy = savedId.isNotEmpty && _busyIds.contains(savedId);
+              final orderLabel = (item.orderType ?? '').toLowerCase() == 'bulk' ? 'Bulk' : 'Parcel';
+              final powerText = (item.power != null && item.power!.trim().isNotEmpty) ? item.power!.trim() : (item.rangeLabel ?? '');
+              final qtyText = item.qty != null ? '${item.qty! % 1 == 0 ? item.qty!.toInt() : item.qty} ${item.qtyUnit ?? item.unit ?? ''}'.trim() : '';
+              final subParts = [
+                orderLabel,
+                if (powerText.isNotEmpty) powerText,
+                if (qtyText.isNotEmpty) qtyText,
+              ];
+              return Opacity(
+                opacity: isBusy ? .55 : .85,
+                child: Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(color: c.card, borderRadius: BorderRadius.circular(16), boxShadow: c.e1),
+                  child: Row(
+                    children: [
+                      ThumbBox(
+                        w: 52,
+                        h: 52,
+                        child: (item.brandImage != null && item.brandImage!.isNotEmpty)
+                            ? ClipRRect(
+                                borderRadius: BorderRadius.circular(10),
+                                child: Image.network(
+                                  item.brandImage!,
+                                  width: 52,
+                                  height: 52,
+                                  fit: BoxFit.cover,
+                                  errorBuilder: (_, __, ___) => SvgIcon(Ic.rx, size: 22, color: c.ink2),
+                                ),
+                              )
+                            : SvgIcon(Ic.rx, size: 22, color: c.ink2),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              item.name ?? item.productCode ?? 'Saved item',
+                              style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, color: c.ink),
+                            ),
+                            Text(
+                              subParts.join(' · '),
+                              style: TextStyle(fontSize: 11.5, color: c.ink2),
+                            ),
+                            const SizedBox(height: 4),
+                            LinkBtn(
+                              isBusy ? 'Moving...' : 'Move to cart',
+                              size: 12.5,
+                              onTap: isBusy || savedId.isEmpty ? () {} : () => _moveToCart(savedId),
+                            ),
+                          ],
+                        ),
+                      ),
+                      if (isBusy)
+                        const Padding(
+                          padding: EdgeInsets.all(8),
+                          child: SizedBox(
+                            width: 18,
+                            height: 18,
+                            child: CircularProgressIndicator.adaptive(strokeWidth: 2),
+                          ),
+                        )
+                      else
+                        IconBtn(
+                          Ic.trash,
+                          size: 18,
+                          label: 'Remove',
+                          onTap: savedId.isEmpty ? () {} : () => _deleteSaved(savedId),
+                        ),
+                    ],
+                  ),
+                ),
+              );
+            }(),
+        ]),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(2, 8, 2, 0),
+          child: Text(
+            'Saved lines are not ordered. Stock is checked again when you move them back.',
+            style: AppText.small(c),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
 ScreenView preorderScreen(BuildContext context, AppState s) {
   final soon = <(int pid, int li)>[];
   for (final p in s.catalog) {
@@ -34,8 +246,8 @@ ScreenView preorderScreen(BuildContext context, AppState s) {
     }
   }
   return ScreenView([
-    const Hd('Pre-orders', right: BagBtn()),
-    const Muted('Lenses arriving soon. Pre-order now and they are sent as soon as they reach the warehouse.', margin: EdgeInsets.only(bottom: 10)),
+    const Hd('Save for later', right: BagBtn()),
+    _PreorderSavedForLaterSection(s: s),
     if (s.pre.isNotEmpty) ...[
       Sec('Your pre-orders · ${s.pre.length}'),
       Gap([
@@ -54,11 +266,7 @@ ScreenView preorderScreen(BuildContext context, AppState s) {
             ),
           ),
       ]),
-    ] else
-      const NoteBox(
-        margin: EdgeInsets.zero,
-        child: Text('To pre-order a sold-out power, choose it in a parcel or bulk order: the Add button becomes Pre-order.'),
-      ),
+    ],
     if (soon.isNotEmpty) Sec('Coming soon · ${soon.length} ranges'),
     Gap([
       for (final x in soon)
@@ -202,66 +410,161 @@ ScreenView certsScreen(BuildContext context, AppState s) => ScreenView([
 // ---------------------------------------------------------------- price list
 
 ScreenView priceListScreen(BuildContext context, AppState s) {
-  final c = context.c;
   if (!s.showPrice) {
     return const ScreenView([Hd('Price list'), EmptyState('Prices are hidden', 'Your account orders through your distributor.')]);
   }
-  final b = s.plBrand ?? s.brands.first;
-  final ps = brandProducts(b, s.catalog);
   return ScreenView([
-    Hd('Price list', right: LinkBtn('PDF', onTap: () => s.info('PDF downloads here'))),
-    Muted('Your prices as a ${s.cust.tier}, per pair. Updated whenever Vishal changes the price file.', margin: const EdgeInsets.only(bottom: 10)),
-    Padding(
-      padding: const EdgeInsets.only(bottom: 12),
-      child: Strip(
-        bleed: false,
-        children: [for (final x in s.brands) ChipBtn(bname(x), on: x == b, onTap: () => s.setPriceListBrand(x))],
-      ),
+    Hd(
+      'Price list',
+      //  right: LinkBtn('PDF', onTap: () => s.info('PDF downloads here') )
     ),
-    for (final p in ps)
-      CardBox(
-        margin: const EdgeInsets.only(bottom: 10),
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-        radius: 14,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text(
-              shortName(p),
-              style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, color: c.ink),
-            ),
-            Text('${typeName[p.ptype]} · ${titlecase(p.base)}', style: TextStyle(fontSize: 12, color: c.ink2)),
-            const SizedBox(height: 8),
-            for (final l in p.lines)
-              Container(
-                padding: const EdgeInsets.symmetric(vertical: 6),
-                decoration: BoxDecoration(
-                  border: Border(top: BorderSide(color: c.line)),
+    // Muted('Your prices as a ${s.cust.tier}, per pair. Updated whenever Vishal changes the price file.', margin: const EdgeInsets.only(bottom: 10)),
+    _PriceListBody(s: s),
+  ]);
+}
+
+class _PriceListBody extends ConsumerStatefulWidget {
+  final AppState s;
+  const _PriceListBody({required this.s});
+
+  @override
+  ConsumerState<_PriceListBody> createState() => _PriceListBodyState();
+}
+
+class _PriceListBodyState extends ConsumerState<_PriceListBody> {
+  @override
+  void initState() {
+    super.initState();
+    Future.microtask(() {
+      if (mounted) {
+        ref.read(priceListProvider.notifier).fetchPriceList(brand: '');
+      }
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.c;
+    final state = ref.watch(priceListProvider);
+
+    final brandChips = state.brands.map((b) => b.name ?? '').where((n) => n.isNotEmpty).toList();
+
+    // Group items by product name so the card design stays identical
+    final grouped = <String, List<dynamic>>{};
+    for (final item in state.items) {
+      final key = '${item.product ?? item.productCode ?? 'Product'}||${item.lensType ?? ''}';
+      grouped.putIfAbsent(key, () => []).add(item);
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (brandChips.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: Strip(
+              bleed: false,
+              children: [
+                ChipBtn(
+                  'All',
+                  on: state.brand.isEmpty,
+                  onTap: () => ref.read(priceListProvider.notifier).fetchPriceList(brand: ''),
                 ),
-                child: DefaultTextStyle.merge(
-                  style: TextStyle(fontSize: 12.5, color: c.ink, fontFeatures: kTabular),
-                  child: Row(
-                    children: [
-                      Expanded(flex: 5, child: Text(rg(l.range))),
-                      Expanded(flex: 3, child: Text(l.dia != null ? '${l.dia} mm' : '')),
-                      Expanded(
-                        flex: 3,
-                        child: l.price != null
-                            ? Text(money(s.logic.tier(l.price!)), textAlign: TextAlign.right)
-                            : Text(
-                                'soon',
-                                textAlign: TextAlign.right,
-                                style: TextStyle(color: c.ink2),
-                              ),
-                      ),
-                    ],
+                for (final x in brandChips)
+                  ChipBtn(
+                    x,
+                    on: x == state.brand,
+                    onTap: () => ref.read(priceListProvider.notifier).fetchPriceList(brand: x),
                   ),
+              ],
+            ),
+          ),
+        if (state.isLoading)
+          const Padding(
+            padding: EdgeInsets.symmetric(vertical: 48),
+            child: Center(child: LoaderLens(size: 56)),
+          )
+        else if (state.error != null && state.items.isEmpty)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 24),
+            child: Center(
+              child: Text('Could not load price list.', style: TextStyle(fontSize: 13, color: c.ink2)),
+            ),
+          )
+        else ...[
+          for (final entry in grouped.entries)
+            () {
+              final items = entry.value;
+              final first = items.first;
+              return CardBox(
+                margin: const EdgeInsets.only(bottom: 10),
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                radius: 14,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Text(
+                      first.product ?? first.productCode ?? 'Product',
+                      style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, color: c.ink),
+                    ),
+                    Text(
+                      '${first.lensType ?? ''}${first.coating != null && first.coating!.isNotEmpty ? ' · ${first.coating}' : ''}',
+                      style: TextStyle(fontSize: 12, color: c.ink2),
+                    ),
+                    const SizedBox(height: 8),
+                    for (final l in items)
+                      Container(
+                        padding: const EdgeInsets.symmetric(vertical: 6),
+                        decoration: BoxDecoration(
+                          border: Border(top: BorderSide(color: c.line)),
+                        ),
+                        child: DefaultTextStyle.merge(
+                          style: TextStyle(fontSize: 12.5, color: c.ink, fontFeatures: kTabular),
+                          child: Row(
+                            children: [
+                              Expanded(flex: 5, child: Text(rg(l.range ?? ''))),
+                              Expanded(flex: 3, child: Text(l.diameter != null ? '${l.diameter} mm' : '')),
+                              Expanded(
+                                flex: 3,
+                                child: l.priceOnRequest == true
+                                    ? Text('On request', textAlign: TextAlign.right, style: TextStyle(color: c.ink2))
+                                    : l.pricePerPair != null
+                                        ? Text(money(l.pricePerPair!.round()), textAlign: TextAlign.right)
+                                        : Text('soon', textAlign: TextAlign.right, style: TextStyle(color: c.ink2)),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              );
+            }(),
+          if (state.isLoadMore)
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 16),
+              child: Center(
+                child: SizedBox(
+                  width: 22,
+                  height: 22,
+                  child: CircularProgressIndicator.adaptive(strokeWidth: 2),
                 ),
               ),
-          ],
-        ),
-      ),
-  ]);
+            )
+          else if (state.hasNextPage)
+            Padding(
+              padding: const EdgeInsets.only(top: 8, bottom: 12),
+              child: Center(
+                child: SBtn(
+                  'Load more',
+                  onTap: () => ref.read(priceListProvider.notifier).loadMore(),
+                ),
+              ),
+            ),
+        ],
+      ],
+    );
+  }
 }
 
 // ---------------------------------------------------------------- money
@@ -466,10 +769,6 @@ class _LedgerViewState extends ConsumerState<LedgerView> {
     );
   }
 }
-
-
-
-
 
 ScreenView salesReportScreen(BuildContext context, AppState s) {
   final c = context.c;

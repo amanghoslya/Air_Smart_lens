@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../Screens/Browse_Screen/Provider/getProfileProvider.dart';
@@ -5,13 +6,15 @@ import '../../Screens/Browse_Screen/Provider/wishlistProvider.dart';
 import '../../core/Data/responseModel/getProfileResModel.dart';
 import '../../Screens/Home_Screen/Provider/brandsProvider.dart';
 import '../../Screens/Home_Screen/Provider/catalogProvider.dart';
+import '../../Screens/Home_Screen/Provider/smartSearchProvider.dart';
+import '../../core/Data/responseModel/catalogResModel.dart' as catalog_res;
 import '../../core/Data/responseModel/brandsResModel.dart';
 import '../../core/brands.dart';
 import '../../core/format.dart';
 import '../../core/models.dart';
 import '../../core/search.dart';
 import '../../state/app_state.dart';
-import '../art.dart';                 
+import '../art.dart';
 import '../icons.dart';
 import '../lens3d.dart' show LoaderLens;
 import '../parts.dart';
@@ -117,16 +120,16 @@ class _AccountScreenWidgetState extends ConsumerState<AccountScreenWidget> {
             ],
           ),
         ),
-        if (s.persona != 'sub')
-          CardBox(
-            margin: const EdgeInsets.only(bottom: 12),
-            padding: const EdgeInsets.all(16),
-            child: Tots([
-              TotRow('Credit limit', money(limit)),
-              TotRow('Outstanding', money(outstanding)),
-              TotRow('Available', money(head), valueColor: c.good),
-            ]),
-          ),
+        // if (s.persona != 'sub')
+        //   CardBox(
+        //     margin: const EdgeInsets.only(bottom: 12),
+        //     padding: const EdgeInsets.all(16),
+        //     child: Tots([
+        //       TotRow('Credit limit', money(limit)),
+        //       TotRow('Outstanding', money(outstanding)),
+        //       TotRow('Available', money(head), valueColor: c.good),
+        //     ]),
+        //   ),
         Gap([
           item(
             'Profile',
@@ -262,10 +265,10 @@ class ApiBrandsGrid extends ConsumerWidget {
     }
 
     return ref.watch(brandsProvider).when(
-      loading: skeleton,
-      error: (e, st) => buildGrid(localBrands(), useLocalFallback: true),
-      data: (list) => list.isEmpty ? buildGrid(localBrands(), useLocalFallback: true) : buildGrid(list),
-    );
+          loading: skeleton,
+          error: (e, st) => buildGrid(localBrands(), useLocalFallback: true),
+          data: (list) => list.isEmpty ? buildGrid(localBrands(), useLocalFallback: true) : buildGrid(list),
+        );
   }
 }
 
@@ -713,9 +716,7 @@ class _ApiBrandScreenViewState extends ConsumerState<ApiBrandScreenView> {
           return null;
         }
 
-        final types = typeCounts != null
-            ? ['All', for (final x in typeCounts) x.tab]
-            : ['All', if (s.btab != 'All') s.btab];
+        final types = typeCounts != null ? ['All', for (final x in typeCounts) x.tab] : ['All', if (s.btab != 'All') s.btab];
         final tab = types.contains(s.btab) ? s.btab : 'All';
         final heroCount = info?.productCount ?? allPage.total ?? allProducts.length;
 
@@ -821,19 +822,9 @@ ScreenView searchScreen(BuildContext context, AppState s) {
           onTap: () => s.orderPower(double.parse(pw.group(1)!), double.parse(pw.group(2)!)),
         ),
       ),
-    if (q.isNotEmpty) ...[
-      Sec('${hits.length} product${hits.length == 1 ? '' : 's'}'),
-      Gap([
-        for (final p in hits.take(30))
-          RowCard(
-            thumb: ThumbBox(child: ProductArt(p)),
-            title: shortName(p),
-            sub: '${typeName[p.ptype]} · ${p.lines.map((l) => rg(l.range)).take(3).join(' · ')}${p.lines.length > 3 ? ' …' : ''}',
-            chevron: true,
-            onTap: () => s.openProduct(p.id),
-          ),
-      ]),
-    ] else ...[
+    if (q.isNotEmpty)
+      _SmartSearchResults(s: s, query: raw)
+    else ...[
       const Sec('Try'),
       Wrap(
         spacing: 8,
@@ -845,6 +836,160 @@ ScreenView searchScreen(BuildContext context, AppState s) {
       ),
     ],
   ]);
+}
+
+class _SmartSearchResults extends ConsumerStatefulWidget {
+  final AppState s;
+  final String query;
+  const _SmartSearchResults({required this.s, required this.query});
+
+  @override
+  ConsumerState<_SmartSearchResults> createState() => _SmartSearchResultsState();
+}
+
+class _SmartSearchResultsState extends ConsumerState<_SmartSearchResults> {
+  Timer? _debounce;
+
+  @override
+  void initState() {
+    super.initState();
+    _triggerSearch(immediate: true);
+  }
+
+  @override
+  void didUpdateWidget(covariant _SmartSearchResults oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.query != widget.query) {
+      _triggerSearch();
+    }
+  }
+
+  void _triggerSearch({bool immediate = false}) {
+    _debounce?.cancel();
+    final q = widget.query.trim();
+    if (q.isEmpty) return;
+    if (immediate) {
+      Future.microtask(() {
+        if (mounted) ref.read(smartSearchProvider.notifier).search(query: q);
+      });
+    } else {
+      _debounce = Timer(const Duration(milliseconds: 350), () {
+        if (mounted) ref.read(smartSearchProvider.notifier).search(query: q);
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    _debounce?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.c;
+    final state = ref.watch(smartSearchProvider);
+
+    if (state.isLoading && state.items.isEmpty) {
+      return const Padding(
+        padding: EdgeInsets.symmetric(vertical: 40),
+        child: Center(
+          child: SizedBox(
+            width: 24,
+            height: 24,
+            child: CircularProgressIndicator.adaptive(strokeWidth: 2),
+          ),
+        ),
+      );
+    }
+
+    if (state.error != null && state.items.isEmpty) {
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 24),
+        child: Center(
+          child: Text('Could not fetch search results.', style: TextStyle(fontSize: 13, color: c.ink2)),
+        ),
+      );
+    }
+
+    final items = state.items;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Sec('${state.total} product${state.total == 1 ? '' : 's'}'),
+        Gap([
+          for (final item in items)
+            RowCard(
+              thumb: ThumbBox(
+                child: (item.brandImage != null && item.brandImage!.isNotEmpty)
+                    ? ClipRRect(
+                        borderRadius: BorderRadius.circular(10),
+                        child: Image.network(
+                          item.brandImage!,
+                          width: 44,
+                          height: 44,
+                          fit: BoxFit.cover,
+                          errorBuilder: (_, __, ___) => SvgIcon(Ic.rx, size: 22, color: c.ink2),
+                        ),
+                      )
+                    : SvgIcon(Ic.rx, size: 22, color: c.ink2),
+              ),
+              title: item.productName ?? item.productCode ?? 'Product',
+              sub:
+                  '${item.lensType ?? ''}${item.rangeLabel != null && item.rangeLabel!.isNotEmpty ? ' · ${rg(item.rangeLabel!)}' : ''}${item.diameter != null ? ' · ${item.diameter} mm' : ''}',
+              chevron: true,
+              onTap: () {
+                final p = widget.s.registerApiProduct(
+                  catalog_res.ListElement(
+                    id: item.id,
+                    brand: item.brand,
+                    brandImage: item.brandImage,
+                    index: item.index,
+                    base: item.base,
+                    coating: item.coating,
+                    diameter: item.diameter,
+                    lensType: item.lensType,
+                    productName: item.productName,
+                    productCode: item.productCode,
+                    minSph: item.minSph ?? -0.25,
+                    maxSph: item.maxSph ?? -2.00,
+                    minCyl: item.minCyl ?? 0.0,
+                    maxCyl: item.maxCyl ?? 0.0,
+                    rangeLabel: item.rangeLabel,
+                    customerPrice: item.customerPrice,
+                    isNegotiated: item.isNegotiated,
+                    available: item.available,
+                  ),
+                  fallbackLensType: LensType.sv,
+                );
+                widget.s.openProduct(p.id);
+              },
+            ),
+        ]),
+        if (state.isLoadMore)
+          const Padding(
+            padding: EdgeInsets.symmetric(vertical: 16),
+            child: Center(
+              child: SizedBox(
+                width: 22,
+                height: 22,
+                child: CircularProgressIndicator.adaptive(strokeWidth: 2),
+              ),
+            ),
+          )
+        else if (state.hasNextPage)
+          Padding(
+            padding: const EdgeInsets.only(top: 12),
+            child: Center(
+              child: SBtn(
+                'Load more',
+                onTap: () => ref.read(smartSearchProvider.notifier).loadMore(),
+              ),
+            ),
+          ),
+      ],
+    );
+  }
 }
 
 // ---------------------------------------------------------------- favorites
@@ -879,8 +1024,7 @@ class _WishlistBodyState extends ConsumerState<WishlistBody> {
     // A lens just removed with its heart leaves the list at once, before the wishlist is fetched again.
     final ps = [
       for (final w in wishAsync.valueOrNull ?? const [])
-        if (w.id == null || s.wishApi[w.id!.trim()] != false)
-          s.registerApiProduct(wishlistCatalogItem(w), fallbackLensType: LensType.sv),
+        if (w.id == null || s.wishApi[w.id!.trim()] != false) s.registerApiProduct(wishlistCatalogItem(w), fallbackLensType: LensType.sv),
     ];
     final rs = s.favRanges;
     final pw = s.favPowers;

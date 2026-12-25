@@ -6,13 +6,15 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../Screens/Home_Screen/Provider/OrderListProvider.dart';
 import '../../Screens/Home_Screen/Provider/cartListProvider.dart';
 import '../../Screens/Home_Screen/Provider/checkoutProvider.dart';
+import '../../Screens/Home_Screen/Provider/deleteSavedProvider.dart';
+import '../../Screens/Home_Screen/Provider/getSaveLetterProvider.dart';
+import '../../Screens/Home_Screen/Provider/moveToCartProvider.dart';
 import '../../core/AuthService/AuthServiceProvider.dart';
 import '../../core/Data/responseModel/AddToCartListResModel.dart' as cart_api;
 import '../../core/Data/responseModel/OrderListResModel.dart' hide Data;
 import '../../core/Data/responseModel/catalogResModel.dart' as catalog_res;
 import '../../core/Network/paged_list.dart';
 import 'order_detail_view_screen.dart';
-
 import '../../core/brands.dart';
 import '../../core/format.dart';
 import '../../core/js_compat.dart';
@@ -82,19 +84,36 @@ Future<void> _saveForLaterFromApi(
   BuildContext context,
   AppState s,
   int index, {
-  String choice = 'remove',
+  String choice = 'save_for_later',
 }) async {
   if (index < 0 || index >= s.cart.length) return;
-  final line = s.cart[index];
-  final apiId = _apiCartItemIds[line];
-  if (apiId == null || apiId.isEmpty) {
-    s.saveForLater(index);
-    return;
-  }
   if (s.loader != null) return;
+  final line = s.cart[index];
   final container = ProviderScope.containerOf(context, listen: false);
   s.showLoader('Saving for later...', null);
   try {
+    var apiId = _apiCartItemIds[line];
+    if (apiId == null || apiId.isEmpty) {
+      final cartRes = await container.read(cartListProvider.future);
+      apiId = _apiCartItemIds[line];
+      if ((apiId == null || apiId.isEmpty) && index < s.cart.length) {
+        apiId = _apiCartItemIds[s.cart[index]];
+      }
+      if (apiId == null || apiId.isEmpty) {
+        final items = cartRes.data?.items ?? const [];
+        for (final it in items) {
+          if (it.id != null && it.id!.isNotEmpty && it.productId == line.pid) {
+            apiId = it.id;
+            break;
+          }
+        }
+      }
+    }
+    if (apiId == null || apiId.isEmpty) {
+      s.hideLoader();
+      s.saveForLater(index);
+      return;
+    }
     final res = await container.read(authServiceProvider).saveForLaterData(itemId: apiId, choice: choice);
     s.hideLoader();
     if (res.error == true) {
@@ -103,6 +122,7 @@ Future<void> _saveForLaterFromApi(
     }
     s.saveForLater(index);
     container.invalidate(cartListProvider);
+    container.invalidate(getSaveLetterProvider);
     s.toast(res.message ?? 'Saved for later');
   } catch (e) {
     s.hideLoader();
@@ -341,6 +361,173 @@ class _AssignRow extends StatelessWidget {
 
 /// The cart (5 Nov): two groups, Parcel order and Bulk order, each checked out on its own; All / Parcel / Bulk at
 /// the top; every line shows its powers; Order as on free lines; Save for later.
+class _SavedForLaterSection extends ConsumerStatefulWidget {
+  final AppState s;
+  const _SavedForLaterSection({required this.s});
+
+  @override
+  ConsumerState<_SavedForLaterSection> createState() => _SavedForLaterSectionState();
+}
+
+class _SavedForLaterSectionState extends ConsumerState<_SavedForLaterSection> {
+  final Set<String> _busyIds = {};
+  final Set<String> _removedIds = {};
+
+  Future<void> _moveToCart(String savedId) async {
+    if (_busyIds.contains(savedId)) return;
+    setState(() => _busyIds.add(savedId));
+    try {
+      final res = await ref.read(moveToCartProvider(savedId).future);
+      if (!mounted) return;
+      if (res.error == true) {
+        setState(() => _busyIds.remove(savedId));
+        widget.s.toast(res.message ?? 'Could not move to cart');
+        return;
+      }
+      setState(() {
+        _busyIds.remove(savedId);
+        _removedIds.add(savedId);
+      });
+      ref.invalidate(getSaveLetterProvider);
+      ref.invalidate(cartListProvider);
+      widget.s.toast(res.message ?? 'Moved to cart');
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _busyIds.remove(savedId));
+      widget.s.toast('Could not move to cart');
+    }
+  }
+
+  Future<void> _deleteSaved(String savedId) async {
+    if (_busyIds.contains(savedId)) return;
+    setState(() => _busyIds.add(savedId));
+    try {
+      final res = await ref.read(deleteSavedProvider(savedId).future);
+      if (!mounted) return;
+      if (res.error == true) {
+        setState(() => _busyIds.remove(savedId));
+        widget.s.toast(res.message ?? 'Could not remove saved item');
+        return;
+      }
+      setState(() {
+        _busyIds.remove(savedId);
+        _removedIds.add(savedId);
+      });
+      ref.invalidate(getSaveLetterProvider);
+      widget.s.toast(res.message ?? 'Removed from saved for later');
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _busyIds.remove(savedId));
+      widget.s.toast('Could not remove saved item');
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.c;
+    final savedAsync = ref.watch(getSaveLetterProvider);
+    final res = savedAsync.valueOrNull;
+    if (res == null) return const SizedBox.shrink();
+
+    final items = (res.data?.list ?? const []).where((e) => e.id == null || !_removedIds.contains(e.id)).toList();
+    if (items.isEmpty) return const SizedBox.shrink();
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Sec('Saved for later · ${items.length}', margin: const EdgeInsets.only(top: 22, bottom: 8)),
+        Gap([
+          for (final item in items)
+            () {
+              final savedId = item.id ?? '';
+              final isBusy = savedId.isNotEmpty && _busyIds.contains(savedId);
+              final orderLabel = (item.orderType ?? '').toLowerCase() == 'bulk' ? 'Bulk' : 'Parcel';
+              final powerText = (item.power != null && item.power!.trim().isNotEmpty) ? item.power!.trim() : (item.rangeLabel ?? '');
+              final qtyText = item.qty != null ? '${item.qty! % 1 == 0 ? item.qty!.toInt() : item.qty} ${item.qtyUnit ?? item.unit ?? ''}'.trim() : '';
+              final subParts = [
+                orderLabel,
+                if (powerText.isNotEmpty) powerText,
+                if (qtyText.isNotEmpty) qtyText,
+              ];
+              return Opacity(
+                opacity: isBusy ? .55 : .85,
+                child: Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(color: c.card, borderRadius: BorderRadius.circular(16), boxShadow: c.e1),
+                  child: Row(
+                    children: [
+                      ThumbBox(
+                        w: 52,
+                        h: 52,
+                        child: (item.brandImage != null && item.brandImage!.isNotEmpty)
+                            ? ClipRRect(
+                                borderRadius: BorderRadius.circular(10),
+                                child: Image.network(
+                                  item.brandImage!,
+                                  width: 52,
+                                  height: 52,
+                                  fit: BoxFit.cover,
+                                  errorBuilder: (_, __, ___) => SvgIcon(Ic.rx, size: 22, color: c.ink2),
+                                ),
+                              )
+                            : SvgIcon(Ic.rx, size: 22, color: c.ink2),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              item.name ?? item.productCode ?? 'Saved item',
+                              style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, color: c.ink),
+                            ),
+                            Text(
+                              subParts.join(' · '),
+                              style: TextStyle(fontSize: 11.5, color: c.ink2),
+                            ),
+                            const SizedBox(height: 4),
+                            LinkBtn(
+                              isBusy ? 'Moving...' : 'Move to cart',
+                              size: 12.5,
+                              onTap: isBusy || savedId.isEmpty ? () {} : () => _moveToCart(savedId),
+                            ),
+                          ],
+                        ),
+                      ),
+                      if (isBusy)
+                        const Padding(
+                          padding: EdgeInsets.all(8),
+                          child: SizedBox(
+                            width: 18,
+                            height: 18,
+                            child: CircularProgressIndicator.adaptive(strokeWidth: 2),
+                          ),
+                        )
+                      else
+                        IconBtn(
+                          Ic.trash,
+                          size: 18,
+                          label: 'Remove',
+                          onTap: savedId.isEmpty ? () {} : () => _deleteSaved(savedId),
+                        ),
+                    ],
+                  ),
+                ),
+              );
+            }(),
+        ]),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(2, 8, 2, 0),
+          child: Text(
+            'Saved lines are not ordered. Stock is checked again when you move them back.',
+            style: AppText.small(c),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
 ScreenView cartScreen(BuildContext context, AppState s) {
   final c = context.c;
   final groups = s.cartGroups;
@@ -515,52 +702,7 @@ ScreenView cartScreen(BuildContext context, AppState s) {
   }
 
   final saved = [
-    if (s.saved.isNotEmpty) ...[
-      Sec('Saved for later · ${s.saved.length}', margin: const EdgeInsets.only(top: 22, bottom: 8)),
-      Gap([
-        for (var i = 0; i < s.saved.length; i++)
-          () {
-            final x = s.saved[i];
-            final sl = sumLine(s, x);
-            return Opacity(
-              opacity: .85,
-              child: Container(
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(color: c.card, borderRadius: BorderRadius.circular(16), boxShadow: c.e1),
-                child: Row(
-                  children: [
-                    ThumbBox(
-                      w: 52,
-                      h: 52,
-                      child: sl.p != null ? ProductArt(sl.p!, li: x.li) : SvgIcon(Ic.rx, size: 22, color: c.ink2),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            sl.t,
-                            style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, color: c.ink),
-                          ),
-                          Text('${x.group == 'bulk' ? 'Bulk' : 'Parcel'} · ${sl.m}', style: TextStyle(fontSize: 11.5, color: c.ink2)),
-                          const SizedBox(height: 4),
-                          LinkBtn('Move to cart', size: 12.5, onTap: () => s.moveToCart(i)),
-                        ],
-                      ),
-                    ),
-                    IconBtn(Ic.trash, size: 18, label: 'Remove', onTap: () => s.removeSaved(i)),
-                  ],
-                ),
-              ),
-            );
-          }(),
-      ]),
-      Padding(
-        padding: const EdgeInsets.fromLTRB(2, 8, 2, 0),
-        child: Text('Saved lines are not ordered. Stock is checked again when you move them back.', style: AppText.small(c)),
-      ),
-    ],
+    _SavedForLaterSection(s: s),
   ];
 
   final one = view != 'all'

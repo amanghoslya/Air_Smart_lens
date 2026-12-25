@@ -26,18 +26,12 @@ String? _extractDeviceApprovalCode({
   required String fallbackDeviceId,
 }) {
   final msg = (message ?? '').toLowerCase();
-  final isUnapproved = msg.contains('not approved') ||
-      msg.contains('approve') && msg.contains('device') ||
-      msg.contains('unapproved') ||
-      msg.contains('device approval');
+  final isUnapproved =
+      msg.contains('not approved') || msg.contains('approve') && msg.contains('device') || msg.contains('unapproved') || msg.contains('device approval');
 
   String? code;
   if (data is Map) {
-    final raw = data['approval_code'] ??
-        data['approvalCode'] ??
-        data['device_approval_code'] ??
-        data['device_code'] ??
-        data['deviceCode'];
+    final raw = data['approval_code'] ?? data['approvalCode'] ?? data['device_approval_code'] ?? data['device_code'] ?? data['deviceCode'];
     if (raw != null && raw.toString().trim().isNotEmpty) {
       code = raw.toString().trim();
     }
@@ -53,7 +47,11 @@ String? _extractDeviceApprovalCode({
 }
 
 ScreenView loginScreen(BuildContext context, AppState s) => ScreenView([
-      const Hd(''),
+      // const Hd('',),
+      Align(
+        alignment: Alignment.centerLeft,
+        child: Transform.translate(offset: const Offset(-4, 0), child: Icon(Icons.arrow_back_ios)),
+      ),
       Display('Welcome back', margin: const EdgeInsets.only(top: 20, bottom: 8)),
       const Muted(
         'Sign in with the mobile number registered with Vishal Optical.',

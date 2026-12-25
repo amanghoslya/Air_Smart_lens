@@ -90,40 +90,40 @@ class _ApiStockTypeBodyState extends ConsumerState<ApiStockTypeBody> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         const Sec('My products · straight to the ranges', margin: EdgeInsets.only(top: 4, bottom: 8)),
-        Strip(
-          gap: 10,
-          padding: const EdgeInsets.only(bottom: 4),
-          children: [
-            for (final p in quickProducts)
-              Pressable(
-                onTap: () => s.pickProduct(p.id),
-                child: Container(
-                  width: 104,
-                  height: 162,
-                  padding: const EdgeInsets.fromLTRB(8, 8, 8, 10),
-                  decoration: BoxDecoration(color: c.card, borderRadius: BorderRadius.circular(14), boxShadow: c.e1),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      ThumbBox(w: 88, h: 72, child: ProductArt(p)),
-                      const SizedBox(height: 6),
-                      Expanded(
-                        child: Text(
-                          shortName(p),
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, height: 1.2, color: c.ink),
-                        ),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(typeName[p.ptype] ?? p.ptype, style: TextStyle(fontSize: 10.5, color: c.ink2)),
-                    ],
-                  ),
-                ),
-              ),
-          ],
-        ),
-        const Sec('Or choose the lens type'),
+        // Strip(
+        //   gap: 10,
+        //   padding: const EdgeInsets.only(bottom: 4),
+        //   children: [
+        //     for (final p in quickProducts)
+        //       Pressable(
+        //         onTap: () => s.pickProduct(p.id),
+        //         child: Container(
+        //           width: 104,
+        //           height: 162,
+        //           padding: const EdgeInsets.fromLTRB(8, 8, 8, 10),
+        //           decoration: BoxDecoration(color: c.card, borderRadius: BorderRadius.circular(14), boxShadow: c.e1),
+        //           child: Column(
+        //             crossAxisAlignment: CrossAxisAlignment.start,
+        //             children: [
+        //               ThumbBox(w: 88, h: 72, child: ProductArt(p)),
+        //               const SizedBox(height: 6),
+        //               Expanded(
+        //                 child: Text(
+        //                   shortName(p),
+        //                   maxLines: 2,
+        //                   overflow: TextOverflow.ellipsis,
+        //                   style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, height: 1.2, color: c.ink),
+        //                 ),
+        //               ),
+        //               const SizedBox(height: 2),
+        //               Text(typeName[p.ptype] ?? p.ptype, style: TextStyle(fontSize: 10.5, color: c.ink2)),
+        //             ],
+        //           ),
+        //         ),
+        //       ),
+        //   ],
+        // ),
+        // const Sec('Or choose the lens type'),
         Gap([
           for (final x in cards)
             PhotoCard(

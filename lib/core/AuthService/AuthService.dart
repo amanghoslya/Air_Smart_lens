@@ -33,6 +33,12 @@ import 'package:air_smart_lens/core/Data/responseModel/OrderCancelledResModel.da
 import 'package:air_smart_lens/core/Data/responseModel/OrderDetailsResModel.dart';
 import 'package:air_smart_lens/core/Data/responseModel/OrderListResModel.dart';
 import 'package:air_smart_lens/core/Data/responseModel/ProfileUpdateResModel.dart';
+import 'package:air_smart_lens/core/Data/responseModel/getSaveletterResModel.dart';
+import 'package:air_smart_lens/core/Data/responseModel/moveToCartResModel.dart';
+import 'package:air_smart_lens/core/Data/BodyModel/smartSearchBodyModel.dart';
+import 'package:air_smart_lens/core/Data/responseModel/deleteSavedResModel.dart';
+import 'package:air_smart_lens/core/Data/responseModel/smartSearchResModel.dart';
+import 'package:air_smart_lens/core/Data/responseModel/priceListResModel.dart';
 import 'package:air_smart_lens/core/Data/responseModel/TransactionsResModel.dart';
 import 'package:air_smart_lens/core/Data/responseModel/AddToCartResModel.dart';
 import 'package:air_smart_lens/core/Data/responseModel/AddToCartListResModel.dart';
@@ -409,10 +415,7 @@ class AuthService {
           GenrateLensQrCodeBodyModel(
             productId: productId,
             eye: eye,
-            rx: rx ??
-                (sph != null || cyl != null || axis != null || add != null
-                    ? Rx(sph: sph, cyl: cyl, axis: axis, add: add)
-                    : null),
+            rx: rx ?? (sph != null || cyl != null || axis != null || add != null ? Rx(sph: sph, cyl: cyl, axis: axis, add: add) : null),
             productLId: productLId,
             rxL: rxL,
             label: label,
@@ -581,5 +584,32 @@ class AuthService {
   /// PUT /customer/sub-customers/{id}: saves a staff login.
   Future<SubCustomerSaveResModel> updateSubCustomerData(String id, SubCustomerUpdateBodyModel body) {
     return api.updateSubCustomer(id, body);
+  }
+
+  // //////////////////////// Code with sajiv ////////////////
+  Future<GetSaveLetterResModel> getSaveLetter() async {
+    return api.getSaveLetter();
+  }
+
+  Future<MoveToCartResModel> savedToCart(String savedId) async {
+    return api.moveToCart(savedId);
+  }
+
+  Future<DeleteSavedResModel> deleteSaved(String savedId) async {
+    return api.deleteSaved(savedId);
+  }
+
+  Future<SmartSearchResModel> smartSearch(SmartSearchBodyModel body) async {
+    return api.smartSearch(body);
+  }
+
+  Future<PriceListResModel> getPriceList({
+    String? brand,
+    String? lensType,
+    String? search,
+    int page = 1,
+    int limit = 100,
+  }) async {
+    return api.getPriceList(brand, lensType, search, page, limit);
   }
 }

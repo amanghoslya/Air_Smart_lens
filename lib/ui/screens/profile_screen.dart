@@ -378,21 +378,20 @@ class _ProfileScreenWidgetState extends State<ProfileScreenWidget> {
 
         const SizedBox(height: 14),
 
-        // Top Summary Card
-        _buildOverviewCard(
-          context,
-          profilePic: currentProfilePic,
-          companyName: companyName,
-          customerName: customerName,
-          phone: phone,
-          tier: tier,
-          customerId: customerId,
-          formattedCreditLimit: formattedCreditLimit,
-          city: city,
-          state: state,
-        ),
-
-        const SizedBox(height: 14),
+        // // Top Summary Card
+        // _buildOverviewCard(
+        //   context,
+        //   profilePic: currentProfilePic,
+        //   companyName: companyName,
+        //   customerName: customerName,
+        //   phone: phone,
+        //   tier: tier,
+        //   customerId: customerId,
+        //   formattedCreditLimit: formattedCreditLimit,
+        //   city: city,
+        //   state: state,
+        // ),
+        // const SizedBox(height: 14),
 
         // Segmented Switcher (Profile details / Shop details / Documents)
         _buildSegmentedTabBar(),

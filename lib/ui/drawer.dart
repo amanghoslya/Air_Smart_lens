@@ -20,7 +20,7 @@ class SideMenu extends StatelessWidget {
           ('scan', 'qr', 'Scan QR'),
           ('account', 'user', 'Profile'),
           ('orders', 'box', 'Orders'),
-          ('preorder', 'clock', 'Pre-orders'),
+          ('preorder', 'clock', 'Save for later'),
           ('wishlist', 'heart', 'Favorites'),
           if (money) ('pricelist', 'tag', 'Price list'),
         ],
@@ -40,8 +40,8 @@ class SideMenu extends StatelessWidget {
     final role = s.persona == 'owner'
         ? 'Owner'
         : s.persona == 'staff'
-        ? 'Staff login'
-        : 'Sub-customer';
+            ? 'Staff login'
+            : 'Sub-customer';
     return IgnorePointer(
       ignoring: !open,
       child: Stack(
@@ -131,30 +131,30 @@ class SideMenu extends StatelessWidget {
   }
 
   Widget _grp(BuildContext context, String t) => Padding(
-    padding: const EdgeInsets.fromLTRB(12, 14, 12, 4),
-    child: Text(
-      t.toUpperCase(),
-      style: TextStyle(fontSize: 10.5, letterSpacing: 1.47, fontWeight: FontWeight.w600, color: context.c.mute),
-    ),
-  );
+        padding: const EdgeInsets.fromLTRB(12, 14, 12, 4),
+        child: Text(
+          t.toUpperCase(),
+          style: TextStyle(fontSize: 10.5, letterSpacing: 1.47, fontWeight: FontWeight.w600, color: context.c.mute),
+        ),
+      );
 
   Widget _item(BuildContext context, IconDef icon, String label, VoidCallback onTap, {Widget? trailing}) => InkWell(
-    borderRadius: BorderRadius.circular(12),
-    onTap: onTap,
-    child: Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-      child: Row(
-        children: [
-          SvgIcon(icon, size: 20, color: context.c.ink2),
-          const SizedBox(width: 14),
-          Expanded(
-            child: Text(label, style: TextStyle(fontSize: 14, color: context.c.ink)),
+        borderRadius: BorderRadius.circular(12),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          child: Row(
+            children: [
+              SvgIcon(icon, size: 20, color: context.c.ink2),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Text(label, style: TextStyle(fontSize: 14, color: context.c.ink)),
+              ),
+              if (trailing != null) trailing,
+            ],
           ),
-          if (trailing != null) trailing,
-        ],
-      ),
-    ),
-  );
+        ),
+      );
 }
 
 /// `.dpick`: "Button beside each power": QR code (make a label for it) or Favorite (save it to Favorites).
@@ -189,7 +189,7 @@ class _PowerButtonPick extends StatelessWidget {
           ),
           const SizedBox(height: 8),
           Padding(
-            padding:  EdgeInsets.only(left: 34),
+            padding: EdgeInsets.only(left: 34),
             child: Seg(items: [('1', s.tr('QR code')), ('0', s.tr('Favorite'))], value: qr ? '1' : '0', onTap: (v) => onPick(v == '1')),
           ),
         ],

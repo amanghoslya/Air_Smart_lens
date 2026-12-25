@@ -47,6 +47,12 @@ import 'package:air_smart_lens/core/Data/responseModel/getProfileResModel.dart';
 import 'package:air_smart_lens/core/Data/responseModel/mediaResModel.dart';
 import 'package:air_smart_lens/core/Data/responseModel/verifyOtpResModel.dart';
 import 'package:air_smart_lens/core/Data/responseModel/WishlistFetchedResModel.dart' hide Data;
+import '../Data/responseModel/getSaveletterResModel.dart';
+import '../Data/responseModel/moveToCartResModel.dart';
+import '../Data/BodyModel/smartSearchBodyModel.dart';
+import '../Data/responseModel/deleteSavedResModel.dart';
+import '../Data/responseModel/smartSearchResModel.dart';
+import '../Data/responseModel/priceListResModel.dart';
 import '../Data/responseModel/sendOtpResModel.dart';
 part 'apistate.g.dart';
 
@@ -232,5 +238,27 @@ abstract class ApiState {
   Future<SubCustomerSaveResModel> updateSubCustomer(
     @Path('id') String id,
     @Body() SubCustomerUpdateBodyModel body,
+  );
+
+  //////////////////////// Code with sajiv ////////////////
+  @GET("/customer/saved")
+  Future<GetSaveLetterResModel> getSaveLetter();
+
+  @POST("/customer/saved/{savedId}/to-cart")
+  Future<MoveToCartResModel> moveToCart(@Path("savedId") String savedId);
+
+  @DELETE("/customer/saved/{savedId}")
+  Future<DeleteSavedResModel> deleteSaved(@Path("savedId") String savedId);
+
+  @POST("/customer/search")
+  Future<SmartSearchResModel> smartSearch(@Body() SmartSearchBodyModel body);
+
+  @GET("/customer/price-list")
+  Future<PriceListResModel> getPriceList(
+    @Query("brand") String? brand,
+    @Query("lens_type") String? lensType,
+    @Query("search") String? search,
+    @Query("page") int page,
+    @Query("limit") int limit,
   );
 }
