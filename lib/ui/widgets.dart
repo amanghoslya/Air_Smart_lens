@@ -363,7 +363,7 @@ class Hd extends StatelessWidget {
   final bool noBack;
   const Hd(this.title, {super.key, this.right, this.noBack = false});
 
-  static const noCart = {'cart', 'checkout', 'placed', 'loading', 'welcome'};
+  static const noCart = {'cart', 'checkout', 'placed', 'loading', 'welcome', 'login'};
 
   @override
   Widget build(BuildContext context) {

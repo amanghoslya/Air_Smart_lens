@@ -47,10 +47,9 @@ String? _extractDeviceApprovalCode({
 }
 
 ScreenView loginScreen(BuildContext context, AppState s) => ScreenView([
-      // const Hd('',),
-      Align(
-        alignment: Alignment.centerLeft,
-        child: Transform.translate(offset: const Offset(-4, 0), child: Icon(Icons.arrow_back_ios)),
+      const Hd(
+        '',
+        right: SizedBox.shrink(),
       ),
       Display('Welcome back', margin: const EdgeInsets.only(top: 20, bottom: 8)),
       const Muted(
@@ -98,14 +97,10 @@ Future<void> _handleVerifyOtp(
     if (res.code == 0 || res.error == false) {
       final token = res.data?.token;
       if (token != null && token.toString().trim().isNotEmpty) {
-        if (Hive.isBoxOpen('userdata')) {
-          await Hive.box('userdata').put('token', token);
-          await Hive.box('userdata').flush();
-        } else {
-          final box = await Hive.openBox('userdata');
-          await box.put('token', token);
-          await box.flush();
-        }
+        final box = Hive.isBoxOpen('userdata') ? Hive.box('userdata') : await Hive.openBox('userdata');
+        await box.put('token', token);
+        await box.put('isSubCustomer', res.data?.isSubCustomer ?? false);
+        await box.flush();
         s.store.setString('asl.token', token.toString());
         log('Token saved successfully in Hive: $token');
       }
