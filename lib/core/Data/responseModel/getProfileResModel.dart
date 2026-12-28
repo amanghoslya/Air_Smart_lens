@@ -38,6 +38,7 @@ class GetProfileResModel {
 
 class Data {
     SubcustomerPermissions? subcustomerPermissions;
+    SubcustomerPermissions? permissions;
     Approval? accountsApproval;
     Approval? ownerApproval;
     dynamic rejectedBy;
@@ -96,6 +97,7 @@ class Data {
 
     Data({
         this.subcustomerPermissions,
+        this.permissions,
         this.accountsApproval,
         this.ownerApproval,
         this.rejectedBy,
@@ -155,6 +157,7 @@ class Data {
 
     factory Data.fromJson(Map<String, dynamic> json) => Data(
         subcustomerPermissions: json["subcustomer_permissions"] == null ? null : SubcustomerPermissions.fromJson(json["subcustomer_permissions"]),
+        permissions: json["permissions"] == null ? null : SubcustomerPermissions.fromJson(json["permissions"]),
         accountsApproval: json["accounts_approval"] == null ? null : Approval.fromJson(json["accounts_approval"]),
         ownerApproval: json["owner_approval"] == null ? null : Approval.fromJson(json["owner_approval"]),
         rejectedBy: json["rejected_by"],
@@ -214,6 +217,7 @@ class Data {
 
     Map<String, dynamic> toJson() => {
         "subcustomer_permissions": subcustomerPermissions?.toJson(),
+        "permissions": permissions?.toJson(),
         "accounts_approval": accountsApproval?.toJson(),
         "owner_approval": ownerApproval?.toJson(),
         "rejected_by": rejectedBy,
@@ -384,6 +388,7 @@ class SubcustomerPermissions {
     bool? allowCart;
     bool? hidePrice;
     bool? allowMultiDevice;
+    String? checkoutAs;
 
     SubcustomerPermissions({
         this.allowOrder,
@@ -391,6 +396,7 @@ class SubcustomerPermissions {
         this.allowCart,
         this.hidePrice,
         this.allowMultiDevice,
+        this.checkoutAs,
     });
 
     factory SubcustomerPermissions.fromJson(Map<String, dynamic> json) => SubcustomerPermissions(
@@ -399,6 +405,7 @@ class SubcustomerPermissions {
         allowCart: json["allow_cart"],
         hidePrice: json["hide_price"],
         allowMultiDevice: json["allow_multi_device"],
+        checkoutAs: json["checkout_as"],
     );
 
     Map<String, dynamic> toJson() => {

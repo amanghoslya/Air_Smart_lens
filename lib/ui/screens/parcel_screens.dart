@@ -1603,7 +1603,7 @@ bool _isMatchInRange(AppState s, Product p, Match m) {
 
 /// [onAdd] replaces the local Add to cart (the API product page sends the lens to the server first).
 Widget? buildProductFootWidget(BuildContext context, AppState s, Product p, Match? m, ProdView pv, {bool expand = true, VoidCallback? onAdd}) {
-  if (m == null) return null;
+  if (m == null || !s.allowCart) return null;
   if (!_isMatchInRange(s, p, m)) {
     return Btn('Order by power', onTap: () => s.productParcel(p.id), expand: expand, minWidth: expand ? null : double.infinity);
   }

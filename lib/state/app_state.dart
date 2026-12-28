@@ -598,8 +598,38 @@ class AppState extends ChangeNotifier {
   Timer? _loaderT;
   bool drawerOpen = false;
 
-  bool get canOrder => Persona.all[persona]!.order;
-  bool get showPrice => Persona.all[persona]!.price;
+  bool? apiAllowOrder;
+  bool? apiAllowCart;
+  bool? apiShowQuantity;
+  bool? apiHidePrice;
+  String? apiCheckoutAs;
+
+  void applyProfilePermissions({
+    bool? allowOrder,
+    bool? allowCart,
+    bool? showQuantity,
+    bool? hidePrice,
+    String? checkoutAs,
+  }) {
+    final changed = apiAllowOrder != allowOrder ||
+        apiAllowCart != allowCart ||
+        apiShowQuantity != showQuantity ||
+        apiHidePrice != hidePrice ||
+        apiCheckoutAs != checkoutAs;
+    if (!changed) return;
+    apiAllowOrder = allowOrder;
+    apiAllowCart = allowCart;
+    apiShowQuantity = showQuantity;
+    apiHidePrice = hidePrice;
+    apiCheckoutAs = checkoutAs;
+    refresh();
+  }
+
+  bool get canOrder => apiAllowOrder ?? Persona.all[persona]!.order;
+  bool get showPrice => apiHidePrice != null ? !apiHidePrice! : Persona.all[persona]!.price;
+  bool get allowCart => apiAllowCart ?? true;
+  bool get showQuantity => apiShowQuantity ?? true;
+  bool get isSaveToShopCart => !canOrder || apiCheckoutAs == 'cart';
   String pr(num v) => showPrice ? money(v) : '';
   String tr(String s) => lang == 'hi' && hindi.containsKey(s) ? hindi[s]! : s;
 

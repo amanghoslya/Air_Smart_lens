@@ -101,6 +101,7 @@ Future<void> _handleVerifyOtp(
         await box.put('token', token);
         await box.put('isSubCustomer', res.data?.isSubCustomer ?? false);
         await box.flush();
+        s.persona = (res.data?.isSubCustomer == true) ? 'sub' : 'owner';
         s.store.setString('asl.token', token.toString());
         log('Token saved successfully in Hive: $token');
       }

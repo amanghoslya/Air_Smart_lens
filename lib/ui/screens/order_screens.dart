@@ -1006,7 +1006,10 @@ class PlaceOrderBtn extends ConsumerWidget {
   }
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) => Btn(Persona.all[s.persona]!.send, onTap: () => _place(ref));
+  Widget build(BuildContext context, WidgetRef ref) => Btn(
+        s.isSaveToShopCart ? 'Save to shop cart' : Persona.all[s.persona]!.send,
+        onTap: () => _place(ref),
+      );
 }
 
 // ---------------------------------------------------------------- placed

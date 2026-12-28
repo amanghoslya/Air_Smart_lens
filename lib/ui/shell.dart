@@ -2,6 +2,9 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../Screens/Browse_Screen/Provider/getProfileProvider.dart';
 
 import '../state/app_scope.dart';
 import '../state/app_state.dart';
@@ -24,14 +27,51 @@ class ScreenView {
 
 /// The app frame: current screen, footer, floating tab bar, toast, loader,
 /// and the side menu.
-class AppShell extends StatelessWidget {
+class AppShell extends ConsumerStatefulWidget {
   const AppShell({super.key});
 
   static const tabH = 66.0;
 
   @override
+  ConsumerState<AppShell> createState() => _AppShellState();
+}
+
+class _AppShellState extends ConsumerState<AppShell> with WidgetsBindingObserver {
+  String? _lastScreen;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && mounted) {
+      final s = AppScope.of(context);
+      if (s.screen != 'login' && s.screen != 'welcome' && s.screen != 'loading') {
+        ref.invalidate(getProfileProvider);
+      }
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
     final s = AppScope.of(context);
+    if (_lastScreen != s.screen) {
+      _lastScreen = s.screen;
+      if (s.screen != 'login' && s.screen != 'welcome' && s.screen != 'loading') {
+        Future.microtask(() {
+          if (mounted) ref.invalidate(getProfileProvider);
+        });
+      }
+    }
     final c = context.c;
     final tab = s.activeTab;
     final view = buildScreen(context, s);
@@ -47,7 +87,7 @@ class AppShell extends StatelessWidget {
       body = view.scroll
           ? ListView(
               key: PageStorageKey('${s.screen}#${s.viewEpoch}'),
-              padding: EdgeInsets.only(top: 4, bottom: 22 + (tab != null ? tabH + safeBottom : (view.foot == null ? safeBottom : 0))),
+              padding: EdgeInsets.only(top: 4, bottom: 22 + (tab != null ? AppShell.tabH + safeBottom : (view.foot == null ? safeBottom : 0))),
               children: children,
             )
           : Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: children);
@@ -92,7 +132,7 @@ class AppShell extends StatelessWidget {
                           Container(
                             color: c.paper,
                             padding: EdgeInsets.fromLTRB(18, 10, 18, 14 + (tab == null ? MediaQuery.paddingOf(context).bottom : 0)),
-                            margin: EdgeInsets.only(bottom: tab != null ? tabH + MediaQuery.paddingOf(context).bottom : 0),
+                            margin: EdgeInsets.only(bottom: tab != null ? AppShell.tabH + MediaQuery.paddingOf(context).bottom : 0),
                             child: Row(children: [view.foot!]),
                           ),
                       ],
@@ -104,7 +144,7 @@ class AppShell extends StatelessWidget {
                   Positioned(
                     left: 18,
                     right: 18,
-                    bottom: (tab != null ? tabH + 12 : 16) + MediaQuery.paddingOf(context).bottom,
+                    bottom: (tab != null ? AppShell.tabH + 12 : 16) + MediaQuery.paddingOf(context).bottom,
                     child: _Toast(key: ValueKey(s.toastId), text: s.toastMsg!),
                   ),
                 const Positioned.fill(child: ConfettiLayer()),

@@ -1,4 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:hive_flutter/hive_flutter.dart';
+import '../Screens/Browse_Screen/Provider/getProfileProvider.dart';
 
 import '../state/app_scope.dart';
 import 'icons.dart';
@@ -27,7 +30,14 @@ class SideMenu extends StatelessWidget {
       ),
       if (money) ('Money', [('ledger', 'book', 'Ledger'), ('transactions', 'swap', 'Transactions'), ('invoices', 'file', 'Invoices')]),
       ('Marketing', [('posters', 'image', 'Posters'), ('videos', 'video', 'Videos'), ('certs', 'award', 'Certificates')]),
-      ('Settings', [if (persona == 'owner') ('stafflogins', 'team', 'Staff logins'), ('weblogin', 'globe', 'Web login'), ('language', 'lang', 'Language')]),
+      (
+        'Settings',
+        [
+          if (persona == 'owner') ('stafflogins', 'team', 'Staff logins'),
+          if (persona == 'owner') ('weblogin', 'globe', 'Web login'),
+          ('language', 'lang', 'Language')
+        ]
+      ),
       ('Help', [('contact', 'phone', 'Contact us'), ('faq', 'help', 'FAQ'), ('about', 'info', 'About us'), ('terms', 'doc', 'Terms and conditions')]),
     ];
   }
@@ -37,9 +47,11 @@ class SideMenu extends StatelessWidget {
     final s = AppScope.of(context);
     final c = context.c;
     final open = s.drawerOpen;
-    final role = s.persona == 'owner'
+    final isSub = Hive.isBoxOpen('userdata') && Hive.box('userdata').get('isSubCustomer') == true;
+    final effectivePersona = isSub ? 'sub' : s.persona;
+    final role = effectivePersona == 'owner'
         ? 'Owner'
-        : s.persona == 'staff'
+        : effectivePersona == 'staff'
             ? 'Staff login'
             : 'Sub-customer';
     return IgnorePointer(
@@ -86,11 +98,39 @@ class SideMenu extends StatelessWidget {
                         const SizedBox(height: 4),
                         Text('BY VISHAL OPTICAL CO.', style: TextStyle(fontSize: 10, letterSpacing: 2.4, color: c.ink2)),
                         const SizedBox(height: 14),
-                        Text(
-                          s.cust.name,
-                          style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: c.ink),
+                        Consumer(
+                          builder: (context, ref, _) {
+                            final profile = ref.watch(getProfileProvider).valueOrNull?.data;
+                            final perm = profile?.permissions ?? profile?.subcustomerPermissions;
+                            if (perm != null) {
+                              WidgetsBinding.instance.addPostFrameCallback((_) {
+                                s.applyProfilePermissions(
+                                  allowOrder: perm.allowOrder,
+                                  allowCart: perm.allowCart,
+                                  showQuantity: perm.showQuantity,
+                                  hidePrice: perm.hidePrice,
+                                  checkoutAs: perm.checkoutAs,
+                                );
+                              });
+                            }
+                            final displayName = (profile?.companyName != null && profile!.companyName!.trim().isNotEmpty)
+                                ? profile.companyName!.trim()
+                                : (profile?.name != null && profile!.name!.trim().isNotEmpty)
+                                    ? profile.name!.trim()
+                                    : s.cust.name;
+                            const statusText = 'Direct Customer';
+                            return Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  displayName,
+                                  style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: c.ink),
+                                ),
+                                Text('$role · $statusText', style: TextStyle(fontSize: 12.5, color: c.ink2)),
+                              ],
+                            );
+                          },
                         ),
-                        Text('$role · ${s.cust.tier}', style: TextStyle(fontSize: 12.5, color: c.ink2)),
                       ],
                     ),
                   ),
@@ -98,7 +138,7 @@ class SideMenu extends StatelessWidget {
                     child: ListView(
                       padding: const EdgeInsets.fromLTRB(10, 4, 10, 24),
                       children: [
-                        for (final g in groups(s.persona)) ...[
+                        for (final g in groups(effectivePersona)) ...[
                           _grp(context, s.tr(g.$1)),
                           for (final it in g.$2) _item(context, Ic.mi[it.$2]!, s.tr(it.$3), () => s.menuGo(it.$1)),
                         ],
