@@ -31,8 +31,8 @@ import '../page_end_loader.dart';
 import '../widgets.dart';
 import 'parcel_screens.dart' show typeName;
 
-/// Maps API-synced CartLines to their server cart item `_id` for remove-from-cart.
-final Map<CartLine, String> _apiCartItemIds = {};
+/// Maps API-synced CartLines to their server cart item `_id`(s) for remove-from-cart.
+final Map<CartLine, List<String>> _apiCartItemIds = {};
 
 Future<void> _removeCartItemsFromApi(
   BuildContext context,
@@ -46,8 +46,10 @@ Future<void> _removeCartItemsFromApi(
     if (idx < 0 || idx >= s.cart.length) continue;
     final line = s.cart[idx];
     lines.add(line);
-    final apiId = _apiCartItemIds[line];
-    if (apiId != null && apiId.isNotEmpty) ids.add(apiId);
+    final apiIds = _apiCartItemIds[line];
+    if (apiIds != null && apiIds.isNotEmpty) {
+      ids.addAll(apiIds.where((id) => id.isNotEmpty));
+    }
   }
   if (ids.isEmpty) {
     for (final line in lines) {
@@ -90,12 +92,15 @@ Future<void> _saveForLaterFromApi(
   final container = ProviderScope.containerOf(context, listen: false);
   s.showLoader('Saving for later...', null);
   try {
-    var apiId = _apiCartItemIds[line];
+    var apiIds = _apiCartItemIds[line];
+    var apiId = (apiIds != null && apiIds.isNotEmpty) ? apiIds.first : null;
     if (apiId == null || apiId.isEmpty) {
       final cartRes = await container.read(cartListProvider.future);
-      apiId = _apiCartItemIds[line];
+      apiIds = _apiCartItemIds[line];
+      apiId = (apiIds != null && apiIds.isNotEmpty) ? apiIds.first : null;
       if ((apiId == null || apiId.isEmpty) && index < s.cart.length) {
-        apiId = _apiCartItemIds[s.cart[index]];
+        final fallbackIds = _apiCartItemIds[s.cart[index]];
+        apiId = (fallbackIds != null && fallbackIds.isNotEmpty) ? fallbackIds.first : null;
       }
       if (apiId == null || apiId.isEmpty) {
         final items = cartRes.data?.items ?? const [];
@@ -386,8 +391,11 @@ class _SavedForLaterSectionState extends ConsumerState<_SavedForLaterSection> {
         _busyIds.remove(savedId);
         _removedIds.add(savedId);
       });
+      _apiCartItemIds.clear();
+      widget.s.cart.clear();
       ref.invalidate(getSaveLetterProvider);
       ref.invalidate(cartListProvider);
+      widget.s.refresh();
       widget.s.toast(res.message ?? 'Moved to cart');
     } catch (e) {
       if (!mounted) return;
@@ -776,25 +784,78 @@ class _CartApiItemsSectionState extends ConsumerState<_CartApiItemsSection> {
     final s = widget.s;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || s.cart.isNotEmpty) return;
+      final bulkGroups = <String, List<cart_api.Item>>{};
+      final parcelItems = <cart_api.Item>[];
       for (final item in items) {
-        final p = item.productId;
+        if (item.orderType.toLowerCase() == 'bulk') {
+          final eye = item.eye?.toString().toUpperCase();
+          final eyeKey = (eye == 'R' || eye == 'L') ? eye! : 'P';
+          final key = '${item.productId.id}|$eyeKey';
+          bulkGroups.putIfAbsent(key, () => []).add(item);
+        } else {
+          parcelItems.add(item);
+        }
+      }
+
+      for (final groupItems in bulkGroups.values) {
+        final first = groupItems.first;
+        final eye = first.eye?.toString().toUpperCase();
+        final gridEye = (eye == 'R' || eye == 'L') ? eye! : 'P';
+        final p = first.productId;
+        final grid = <String, double>{};
+        var totalLineAmount = 0.0;
+        var totalGridQty = 0.0;
+        final isSv = p.lensType.toLowerCase().contains('single');
+
+        for (final item in groupItems) {
+          final axisVal = item.axis is num ? (item.axis as num).toInt() : 0;
+          final addVal = item.add is num ? (item.add as num).toDouble() : 0.0;
+          final cellKey = isSv
+              ? '${item.sph}|${item.cyl}'
+              : '${item.sph}/${item.cyl}${axisVal > 0 ? '@$axisVal' : ''}|$addVal';
+          final double qty;
+          if (gridEye == 'R' || gridEye == 'L') {
+            qty = item.quantity.toDouble();
+          } else if (item.unit.toLowerCase() == 'piece') {
+            qty = item.quantity / 2.0;
+          } else {
+            qty = item.quantity.toDouble();
+          }
+          grid[cellKey] = (grid[cellKey] ?? 0) + qty;
+          totalGridQty += qty;
+          totalLineAmount += item.lineTotal.toDouble();
+        }
+
+        final totalPairs = (gridEye == 'R' || gridEye == 'L') ? totalGridQty / 2.0 : totalGridQty;
+        final apiCustomerPrice = (totalLineAmount > 0 && totalPairs > 0)
+            ? (totalLineAmount / totalPairs)
+            : (first.unit.toLowerCase() == 'piece'
+                ? (first.unitPrice * 2).toDouble()
+                : first.unitPrice.toDouble());
+
         final el = catalog_res.ListElement(
           id: p.id,
           brand: p.brand,
-          brandImage: item.brandImage.isNotEmpty ? item.brandImage : p.brandImage,
+          brandImage: first.brandImage.isNotEmpty ? first.brandImage : p.brandImage,
           index: p.index,
           base: p.base,
           coating: p.coating,
           lensType: p.lensType,
           diameter: p.diameter,
           productCode: p.productCode,
-          customerPrice: item.unitPrice.toDouble(),
-          available: item.stock.status.toLowerCase() != 'out',
+          customerPrice: apiCustomerPrice,
+          available: first.stock.status.toLowerCase() != 'out',
         );
         final prod = s.registerApiProduct(el, fallbackLensType: LensType.sv);
-        final axisVal = item.axis is num ? (item.axis as num).toInt() : 0;
-        final addVal = item.add is num ? (item.add as num).toDouble() : 0.0;
-        final rx = Rx(sph: item.sph, cyl: item.cyl, axis: axisVal, add: addVal);
+        final line = s.logic.makeGridLine(prod.id, 0, grid, eye: gridEye);
+        if (line != null) {
+          line.grp = 'bulk';
+          _apiCartItemIds[line] = groupItems.map((e) => e.id).where((id) => id.isNotEmpty).toList();
+          s.cart.add(line);
+        }
+      }
+
+      for (final item in parcelItems) {
         final eye = item.eye?.toString().toUpperCase();
         final double qR;
         final double qL;
@@ -811,9 +872,33 @@ class _CartApiItemsSectionState extends ConsumerState<_CartApiItemsSection> {
           qR = item.quantity.toDouble();
           qL = item.quantity.toDouble();
         }
+        final totalPairs = (qR + qL) / 2.0;
+        final apiCustomerPrice = (item.lineTotal > 0 && totalPairs > 0)
+            ? (item.lineTotal / totalPairs).toDouble()
+            : (item.unit.toLowerCase() == 'piece'
+                ? (item.unitPrice * 2).toDouble()
+                : item.unitPrice.toDouble());
+        final p = item.productId;
+        final el = catalog_res.ListElement(
+          id: p.id,
+          brand: p.brand,
+          brandImage: item.brandImage.isNotEmpty ? item.brandImage : p.brandImage,
+          index: p.index,
+          base: p.base,
+          coating: p.coating,
+          lensType: p.lensType,
+          diameter: p.diameter,
+          productCode: p.productCode,
+          customerPrice: apiCustomerPrice,
+          available: item.stock.status.toLowerCase() != 'out',
+        );
+        final prod = s.registerApiProduct(el, fallbackLensType: LensType.sv);
+        final axisVal = item.axis is num ? (item.axis as num).toInt() : 0;
+        final addVal = item.add is num ? (item.add as num).toDouble() : 0.0;
+        final rx = Rx(sph: item.sph, cyl: item.cyl, axis: axisVal, add: addVal);
         final match = Match(p: prod, li: 0, liL: 0, uR: rx, uL: null, mto: prod.rx);
-        final line = s.logic.makeLine(match, qR, qL, asked: rx, askedL: null)..grp = item.orderType.toLowerCase() == 'bulk' ? 'bulk' : 'parcel';
-        _apiCartItemIds[line] = item.id;
+        final line = s.logic.makeLine(match, qR, qL, asked: rx, askedL: null)..grp = 'parcel';
+        _apiCartItemIds[line] = [item.id];
         s.cart.add(line);
       }
       s.refresh();
