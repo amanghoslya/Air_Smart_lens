@@ -29,7 +29,13 @@ class SideMenu extends StatelessWidget {
         ],
       ),
       if (money) ('Money', [('ledger', 'book', 'Ledger'), ('transactions', 'swap', 'Transactions'), ('invoices', 'file', 'Invoices')]),
-      ('Marketing', [('posters', 'image', 'Posters'), ('videos', 'video', 'Videos'), ('certs', 'award', 'Certificates')]),
+      (
+        'Marketing',
+        [
+          ('posters', 'image', 'Posters'),
+          ('videos', 'video', 'Videos'), /* ('certs', 'award', 'Certificates') */
+        ]
+      ),
       (
         'Settings',
         [

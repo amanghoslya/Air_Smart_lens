@@ -89,7 +89,11 @@ class _PowerGridViewState extends State<PowerGridView> {
     final n = FocusNode();
     n.addListener(() {
       if (n.hasFocus) {
-        widget.onSelect(k);
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted && n.hasFocus) {
+            widget.onSelect(k);
+          }
+        });
         WidgetsBinding.instance.addPostFrameCallback((_) {
           final c = _c(k);
           c.selection = TextSelection(baseOffset: 0, extentOffset: c.text.length);
