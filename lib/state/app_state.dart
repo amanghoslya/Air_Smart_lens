@@ -233,9 +233,7 @@ class AppState extends ChangeNotifier {
     final pid = _apiPidByKey.putIfAbsent(key, () => _nextApiPid++);
 
     final ptype = _resolveAppLensType(el.lensType, fallbackLensType);
-    final rawBrand = (el.brand?.trim().isNotEmpty == true)
-        ? el.brand!.trim()
-        : (el.productName?.trim().isNotEmpty == true ? el.productName!.trim() : 'LENS');
+    final rawBrand = (el.brand?.trim().isNotEmpty == true) ? el.brand!.trim() : (el.productName?.trim().isNotEmpty == true ? el.productName!.trim() : 'LENS');
     final brandUpper = rawBrand.toUpperCase();
     final idxStr = el.index != null ? el.index!.toStringAsFixed(2) : '';
     final coatingStr = (el.coating ?? '').trim();
@@ -271,16 +269,13 @@ class AppState extends ChangeNotifier {
         : (el.minSph != null && el.maxSph != null ? '${fmt(el.minSph!)} to ${fmt(el.maxSph!)}' : 'Standard');
 
     final addStr = (el.minAdd != null && el.maxAdd != null) ? 'ADD ${fmt(el.minAdd!)} to ${fmt(el.maxAdd!)}' : '';
-    final double? addMinVal = (el.minAdd != null && el.maxAdd != null && el.minAdd! > 0 && el.maxAdd! > 0)
-        ? math.min(el.minAdd!.toDouble(), el.maxAdd!.toDouble())
-        : null;
-    final double? addMaxVal = (el.minAdd != null && el.maxAdd != null && el.minAdd! > 0 && el.maxAdd! > 0)
-        ? math.max(el.minAdd!.toDouble(), el.maxAdd!.toDouble())
-        : null;
+    final double? addMinVal =
+        (el.minAdd != null && el.maxAdd != null && el.minAdd! > 0 && el.maxAdd! > 0) ? math.min(el.minAdd!.toDouble(), el.maxAdd!.toDouble()) : null;
+    final double? addMaxVal =
+        (el.minAdd != null && el.maxAdd != null && el.minAdd! > 0 && el.maxAdd! > 0) ? math.max(el.minAdd!.toDouble(), el.maxAdd!.toDouble()) : null;
     final priceInt = (el.customerPrice != null && el.customerPrice! > 0) ? el.customerPrice!.round() : null;
-    final imgUrl = (el.productImage?.trim().isNotEmpty == true)
-        ? el.productImage!.trim()
-        : (el.brandImage?.trim().isNotEmpty == true ? el.brandImage!.trim() : null);
+    final imgUrl =
+        (el.productImage?.trim().isNotEmpty == true) ? el.productImage!.trim() : (el.brandImage?.trim().isNotEmpty == true ? el.brandImage!.trim() : null);
 
     final line = PriceLine(
       dia: el.diameter?.round(),
@@ -334,24 +329,15 @@ class AppState extends ChangeNotifier {
     final fallbackLensType = existing?.ptype ?? lens;
     final ptype = _resolveAppLensType(d.lensType, fallbackLensType);
 
-    final rawBrand = (d.brandName?.trim().isNotEmpty == true)
-        ? d.brandName!.trim()
-        : ((d.brand?.trim().isNotEmpty == true)
-            ? d.brand!.trim()
-            : (existing?.brand ?? 'LENS'));
+    final rawBrand =
+        (d.brandName?.trim().isNotEmpty == true) ? d.brandName!.trim() : ((d.brand?.trim().isNotEmpty == true) ? d.brand!.trim() : (existing?.brand ?? 'LENS'));
     final brandUpper = rawBrand.toUpperCase();
 
-    final idxStr = d.index != null
-        ? d.index!.toStringAsFixed(2)
-        : (existing?.index ?? '');
+    final idxStr = d.index != null ? d.index!.toStringAsFixed(2) : (existing?.index ?? '');
 
-    final coatingStr = (d.coating?.trim().isNotEmpty == true)
-        ? d.coating!.trim()
-        : (existing?.coating ?? '');
+    final coatingStr = (d.coating?.trim().isNotEmpty == true) ? d.coating!.trim() : (existing?.coating ?? '');
 
-    final baseStr = (d.base?.trim().isNotEmpty == true)
-        ? d.base!.trim()
-        : (existing?.base ?? '');
+    final baseStr = (d.base?.trim().isNotEmpty == true) ? d.base!.trim() : (existing?.base ?? '');
 
     final nameStr = (d.productName?.trim().isNotEmpty == true)
         ? d.productName!.trim()
@@ -387,27 +373,18 @@ class AppState extends ChangeNotifier {
             : (d.minSph != null && d.maxSph != null ? '${fmt(d.minSph!.toDouble())} to ${fmt(d.maxSph!.toDouble())}' : 'Standard'));
 
     final addStr = (d.minAdd != null && d.maxAdd != null) ? 'ADD ${fmt(d.minAdd!.toDouble())} to ${fmt(d.maxAdd!.toDouble())}' : '';
-    final existingBox = existing != null && existing.lines.isNotEmpty && existing.lines.first.boxes.isNotEmpty
-        ? existing.lines.first.boxes.first
-        : null;
-    final double? addMinVal = (d.minAdd != null && d.maxAdd != null && d.minAdd! > 0 && d.maxAdd! > 0)
-        ? math.min(d.minAdd!.toDouble(), d.maxAdd!.toDouble())
-        : existingBox?.addMin;
-    final double? addMaxVal = (d.minAdd != null && d.maxAdd != null && d.minAdd! > 0 && d.maxAdd! > 0)
-        ? math.max(d.minAdd!.toDouble(), d.maxAdd!.toDouble())
-        : existingBox?.addMax;
-    final rawPrice = (d.pricePerPair != null && d.pricePerPair! > 0)
-        ? d.pricePerPair
-        : ((d.customerPrice != null && d.customerPrice! > 0) ? d.customerPrice : null);
-    final priceInt = rawPrice != null
-        ? rawPrice.round()
-        : (existing != null && existing.lines.isNotEmpty ? existing.lines.first.price : null);
+    final existingBox = existing != null && existing.lines.isNotEmpty && existing.lines.first.boxes.isNotEmpty ? existing.lines.first.boxes.first : null;
+    final double? addMinVal =
+        (d.minAdd != null && d.maxAdd != null && d.minAdd! > 0 && d.maxAdd! > 0) ? math.min(d.minAdd!.toDouble(), d.maxAdd!.toDouble()) : existingBox?.addMin;
+    final double? addMaxVal =
+        (d.minAdd != null && d.maxAdd != null && d.minAdd! > 0 && d.maxAdd! > 0) ? math.max(d.minAdd!.toDouble(), d.maxAdd!.toDouble()) : existingBox?.addMax;
+    final rawPrice =
+        (d.pricePerPair != null && d.pricePerPair! > 0) ? d.pricePerPair : ((d.customerPrice != null && d.customerPrice! > 0) ? d.customerPrice : null);
+    final priceInt = rawPrice != null ? rawPrice.round() : (existing != null && existing.lines.isNotEmpty ? existing.lines.first.price : null);
 
     final imgUrl = (d.productImage?.trim().isNotEmpty == true)
         ? d.productImage!.trim()
-        : ((d.brandImage?.trim().isNotEmpty == true)
-            ? d.brandImage!.trim()
-            : existing?.imageUrl);
+        : ((d.brandImage?.trim().isNotEmpty == true) ? d.brandImage!.trim() : existing?.imageUrl);
 
     final line = PriceLine(
       dia: d.diameter?.round() ?? (existing != null && existing.lines.isNotEmpty ? existing.lines.first.dia : null),
@@ -440,9 +417,7 @@ class AppState extends ChangeNotifier {
       ptype: ptype,
       rx: isMto,
       index: idxStr,
-      material: (d.lensNature?.trim().isNotEmpty == true)
-          ? d.lensNature!.trim()
-          : (existing?.material ?? indexNames[idxStr]),
+      material: (d.lensNature?.trim().isNotEmpty == true) ? d.lensNature!.trim() : (existing?.material ?? indexNames[idxStr]),
       features: baseStr.isNotEmpty ? baseStr : existing?.features,
       lines: [line],
       apiId: key.isNotEmpty ? key : existing?.apiId,

@@ -577,12 +577,13 @@ ScreenView gridScreen(BuildContext context, AppState s) {
               ),
             ),
             const SizedBox(width: 12),
-            _BulkAddBtn(
-              s: s,
-              p: p,
-              label: nr > 1 ? 'Add $nr ranges to cart' : 'Add to cart',
-              enabled: allTot > 0,
-            ),
+            if (s.allowCart)
+              _BulkAddBtn(
+                s: s,
+                p: p,
+                label: nr > 1 ? 'Add $nr ranges to cart' : 'Add to cart',
+                enabled: allTot > 0,
+              ),
           ],
         ),
       );
