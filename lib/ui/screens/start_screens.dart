@@ -94,8 +94,8 @@ ScreenView homeScreen(BuildContext context, AppState s) {
           Consumer(
             builder: (context, ref, _) {
               final count = ref.watch(notificationUnreadCountProvider).whenOrNull(
-                    data: (res) => res.data?.unreadCount ?? 0,
-                  ) ??
+                        data: (res) => res.data?.unreadCount ?? 0,
+                      ) ??
                   0;
               return IconBtn(
                 Ic.bell,
@@ -169,6 +169,7 @@ class ApiMediaStrip extends ConsumerWidget {
               ? fallback
               : Strip(
                   gap: 10,
+                  bleed: false,
                   padding: const EdgeInsets.only(bottom: 4),
                   children: [
                     for (final MediaItem m in page.items)
@@ -393,7 +394,7 @@ class ApiHeroCarousel extends ConsumerWidget {
   final AppState s;
   const ApiHeroCarousel({super.key, required this.s});
 
-  static List<HeroItem> _local() => [  
+  static List<HeroItem> _local() => [
         for (final h in heroCards) HeroItem(key: h.$1, title: bname(h.$1), tagline: brandLine[h.$1] ?? '', asset: h.$2),
       ];
 

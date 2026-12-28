@@ -1,12 +1,10 @@
 import 'dart:developer';
 import 'dart:io';
-
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
-
 import '../../Screens/Browse_Screen/Provider/getProfileProvider.dart';
 import '../../core/AuthService/AuthServiceProvider.dart';
 import '../../core/Data/BodyModel/ProfileUpdateBodyModel.dart';
