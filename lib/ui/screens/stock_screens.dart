@@ -59,6 +59,16 @@ class _ApiStockTypeBodyState extends ConsumerState<ApiStockTypeBody> {
     final c = context.c;
     final s = widget.s;
     final cat = ref.watch(catalogProvider);
+
+    if (cat.isLoading && cat.lensTypes.isEmpty) {
+      return SizedBox(
+        height: MediaQuery.of(context).size.height * 0.55,
+        child: const Center(
+          child: LoaderLens(size: 96),
+        ),
+      );
+    }
+
     final wishItems = ref.watch(wishlistProvider).valueOrNull ?? const [];
 
     final apiProducts = <Product>[

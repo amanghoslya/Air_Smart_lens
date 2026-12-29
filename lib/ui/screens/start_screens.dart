@@ -238,6 +238,7 @@ class _PosterTile extends StatelessWidget {
       child: Container(
         height: cardHeight,
         width: width,
+        // margin: EdgeInsets.only(left: 20),
         decoration: BoxDecoration(
           color: c.sunk,
           borderRadius: BorderRadius.circular(14),

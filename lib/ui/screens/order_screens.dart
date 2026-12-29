@@ -2,6 +2,7 @@ import 'dart:developer';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../Screens/Home_Screen/Provider/OrderListProvider.dart';
+import '../../Screens/Home_Screen/Provider/RxOrderProvider.dart';
 import '../../Screens/Home_Screen/Provider/cartListProvider.dart';
 import '../../Screens/Home_Screen/Provider/checkoutProvider.dart';
 import '../../Screens/Home_Screen/Provider/deleteSavedProvider.dart';
@@ -10,6 +11,7 @@ import '../../Screens/Home_Screen/Provider/moveToCartProvider.dart';
 import '../../core/AuthService/AuthServiceProvider.dart';
 import '../../core/Data/responseModel/AddToCartListResModel.dart' as cart_api;
 import '../../core/Data/responseModel/OrderListResModel.dart' hide Data;
+import '../../core/Data/responseModel/RxOrderResModel.dart' as rx_res;
 import '../../core/Data/responseModel/catalogResModel.dart' as catalog_res;
 import '../../core/Network/paged_list.dart';
 import 'order_detail_view_screen.dart';
@@ -1276,20 +1278,247 @@ ScreenView ordersScreen(BuildContext context, AppState s) => ScreenView([
       OrdersScreenWidget(s: s),
     ]);
 
-class OrdersScreenWidget extends ConsumerWidget {
+class OrdersScreenWidget extends ConsumerStatefulWidget {
   final AppState s;
+  static bool startOnRx = false;
   const OrdersScreenWidget({super.key, required this.s});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<OrdersScreenWidget> createState() => _OrdersScreenWidgetState();
+}
+
+class _OrdersScreenWidgetState extends ConsumerState<OrdersScreenWidget> {
+  bool _showRx = false;
+
+  @override
+  void initState() {
+    super.initState();
+    if (OrdersScreenWidget.startOnRx) {
+      _showRx = true;
+      OrdersScreenWidget.startOnRx = false;
+    }
+  }
+
+  AppState get s => widget.s;
+
+  Widget _buildTabBar(AppColors c) {
+    Widget tab(String label, bool active, VoidCallback onTap) => Expanded(
+          child: Pressable(
+            onTap: onTap,
+            child: Container(
+              height: 40,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: active ? c.ink : c.card,
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: active ? c.ink : c.line),
+              ),
+              child: Text(
+                label,
+                style: TextStyle(
+                  fontSize: 13.5,
+                  fontWeight: FontWeight.w600,
+                  color: active ? c.card : c.ink2,
+                ),
+              ),
+            ),
+          ),
+        );
+
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: Row(
+        children: [
+          tab('Orders', !_showRx, () => setState(() => _showRx = false)),
+          const SizedBox(width: 8),
+          tab('RX Orders', _showRx, () => setState(() => _showRx = true)),
+        ],
+      ),
+    );
+  }
+
+  String _rxLineText(rx_res.Line l) {
+    final parts = <String>[
+      if (l.eye != null && l.eye!.isNotEmpty) l.eye!.toUpperCase(),
+      if (l.sph != null) 'SPH ${fmt(l.sph!)}',
+      if (l.cyl != null) 'CYL ${fmt(l.cyl!)}',
+      if (l.axis != null) 'AXIS ${l.axis}°',
+      if (l.add != null) 'ADD +${l.add}',
+      if (l.pairs != null) '${l.pairs} pair${l.pairs == 1 ? '' : 's'}',
+    ];
+    return parts.join(' · ');
+  }
+
+  String _rxDateText(DateTime? dt) {
+    if (dt == null) return '';
+    final d = dt.toLocal();
+    final dd = d.day.toString().padLeft(2, '0');
+    final mm = d.month.toString().padLeft(2, '0');
+    return '$dd/$mm/${d.year}';
+  }
+
+  String _rxPillKind(String? statusKey) {
+    final k = (statusKey ?? '').toLowerCase();
+    if (k.contains('complete') || k.contains('deliver') || k.contains('confirm') || k.contains('approv')) return 'ok';
+    if (k.contains('cancel') || k.contains('reject')) return 'bad';
+    return 'warn';
+  }
+
+  Widget _buildRxOrders(BuildContext context, AppColors c) {
+    final rxAsync = ref.watch(rxOrdersProvider);
+    return rxAsync.when(
+      loading: () => SizedBox(
+        height: MediaQuery.of(context).size.height * 0.55,
+        child: Center(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const LoaderLens(),
+              const SizedBox(height: 16),
+              Text(
+                'Loading RX orders...',
+                style: TextStyle(fontSize: 14, fontWeight: FontWeight.w500, color: c.ink2),
+              ),
+            ],
+          ),
+        ),
+      ),
+      error: (e, st) {
+        log(st.toString());
+        return Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 40),
+        child: Center(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(Icons.error_outline_rounded, size: 48, color: c.bad),
+              const SizedBox(height: 16),
+              Text(
+                'Failed to load RX orders',
+                style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: c.ink),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                e.toString(),
+                textAlign: TextAlign.center,
+                style: TextStyle(fontSize: 12.5, color: c.ink2),
+              ),
+              const SizedBox(height: 20),
+              SBtn('Retry', onTap: () => ref.invalidate(rxOrdersProvider)),
+            ],
+          ),
+        ),
+      );
+      },
+      data: (res) {
+        final requests = res.data?.requests ?? const <rx_res.Request>[];
+        if (requests.isEmpty) {
+          return Padding(
+            padding: const EdgeInsets.only(top: 50),
+            child: Column(
+              children: [
+                const EmptyState('No RX orders yet', 'Your RX orders will appear here.'),
+                const SizedBox(height: 20),
+                SBtn('Refresh', onTap: () => ref.invalidate(rxOrdersProvider)),
+              ],
+            ),
+          );
+        }
+        return Gap([
+          for (final req in requests)
+            CardBox(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          (req.requestNumber?.trim().isNotEmpty == true) ? req.requestNumber! : (req.id ?? 'RX Order'),
+                          style: TextStyle(fontWeight: FontWeight.w600, color: c.ink),
+                        ),
+                      ),
+                      if (req.status != null && req.status!.trim().isNotEmpty)
+                        Pill(req.status!, kind: _rxPillKind(req.statusKey)),
+                    ],
+                  ),
+                  if (req.createdAt != null)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 4),
+                      child: Text(
+                        _rxDateText(req.createdAt),
+                        style: TextStyle(fontSize: 11.5, color: c.mute),
+                      ),
+                    ),
+                  if (req.lines != null && req.lines!.isNotEmpty)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 8),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          for (final line in req.lines!)
+                            Padding(
+                              padding: const EdgeInsets.only(bottom: 3),
+                              child: Text(
+                                _rxLineText(line),
+                                style: TextStyle(fontSize: 12.5, color: c.ink, fontFeatures: kTabular),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                  if (req.reference != null && req.reference!.trim().isNotEmpty)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 6),
+                      child: Text(
+                        'Ref: ${req.reference!.trim()}',
+                        style: TextStyle(fontSize: 12, color: c.ink2),
+                      ),
+                    ),
+                  if (req.note != null && req.note!.trim().isNotEmpty)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 3),
+                      child: Text(
+                        'Note: ${req.note!.trim()}',
+                        style: TextStyle(fontSize: 12, color: c.ink2),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+        ]);
+      },
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final c = context.c;
+    final headerAndTabs = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const Hd('Orders', right: BagBtn(), noBack: true),
+        _buildTabBar(c),
+      ],
+    );
+
+    if (_showRx) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          headerAndTabs,
+          _buildRxOrders(context, c),
+        ],
+      );
+    }
+
     final orderListAsync = ref.watch(orderListProvider);
 
     return orderListAsync.when(
       loading: () => Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const Hd('Orders', right: BagBtn(), noBack: true),
+          headerAndTabs,
           SizedBox(
             height: MediaQuery.of(context).size.height * 0.65,
             child: Center(
@@ -1315,7 +1544,7 @@ class OrdersScreenWidget extends ConsumerWidget {
       error: (e, st) => Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const Hd('Orders', right: BagBtn(), noBack: true),
+          headerAndTabs,
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 40),
             child: Center(
@@ -1346,7 +1575,7 @@ class OrdersScreenWidget extends ConsumerWidget {
           ),
         ],
       ),
-      data: (page) => _buildOrdersList(context, ref, page),
+      data: (page) => _buildOrdersList(context, ref, page, headerAndTabs),
     );
   }
 
@@ -1354,6 +1583,7 @@ class OrdersScreenWidget extends ConsumerWidget {
     BuildContext context,
     WidgetRef ref,
     PagedList<OrderListResModel, ListElement> page,
+    Widget headerAndTabs,
   ) {
     final c = context.c;
     final orders = page.items;
@@ -1362,7 +1592,7 @@ class OrdersScreenWidget extends ConsumerWidget {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const Hd('Orders', right: BagBtn(), noBack: true),
+          headerAndTabs,
           Padding(
             padding: const EdgeInsets.only(top: 50),
             child: Column(
@@ -1380,7 +1610,7 @@ class OrdersScreenWidget extends ConsumerWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const Hd('Orders', right: BagBtn(), noBack: true),
+        headerAndTabs,
         Gap([
           for (final o in orders) _buildApiOrderCard(context, ref, o, c),
         ]),

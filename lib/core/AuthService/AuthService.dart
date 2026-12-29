@@ -4,6 +4,7 @@ import 'package:dio/dio.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 import 'package:air_smart_lens/core/Data/BodyModel/GenrateLensQrCodeBodyModel.dart';
 import 'package:air_smart_lens/core/Data/BodyModel/ProfileUpdateBodyModel.dart';
+import 'package:air_smart_lens/core/Data/BodyModel/RxRequestBodyModel.dart';
 import 'package:air_smart_lens/core/Data/BodyModel/StockDecisionBodyModel.dart';
 import 'package:air_smart_lens/core/Data/BodyModel/SearchPowerBodyModel.dart';
 import 'package:air_smart_lens/core/Data/BodyModel/AddToCartBodyModel.dart';
@@ -32,6 +33,8 @@ import 'package:air_smart_lens/core/Data/responseModel/NotificationsResModel.dar
 import 'package:air_smart_lens/core/Data/responseModel/OrderCancelledResModel.dart';
 import 'package:air_smart_lens/core/Data/responseModel/OrderDetailsResModel.dart';
 import 'package:air_smart_lens/core/Data/responseModel/OrderListResModel.dart';
+import 'package:air_smart_lens/core/Data/responseModel/RxOrderResModel.dart';
+import 'package:air_smart_lens/core/Data/responseModel/RxRequestResModel.dart';
 import 'package:air_smart_lens/core/Data/responseModel/ProfileUpdateResModel.dart';
 import 'package:air_smart_lens/core/Data/responseModel/getSaveletterResModel.dart';
 import 'package:air_smart_lens/core/Data/responseModel/moveToCartResModel.dart';
@@ -611,5 +614,21 @@ class AuthService {
     int limit = 100,
   }) async {
     return api.getPriceList(brand, lensType, search, page, limit);
+  }
+
+  Future<RxOrderResModel> rxOrdersData() async {
+    try {
+      return await api.rxOrders();
+    } catch (e) {
+      rethrow;
+    }
+  }
+
+  Future<RxRequestResModel> createRxRequestData(RxRequestBodyModel body) async {
+    try {
+      return await api.createRxRequest(body);
+    } catch (e) {
+      rethrow;
+    }
   }
 }

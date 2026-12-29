@@ -1,7 +1,9 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../Screens/Home_Screen/Provider/cartListProvider.dart';
 import '../core/format.dart';
 import '../core/models.dart';
 import '../core/quantity.dart';
@@ -427,16 +429,32 @@ class Hd extends StatelessWidget {
 ///
 /// 6 Nov: Search sits next to the cart on every screen, except Search itself and the screens that already carry
 /// their own search (Home, Shop with its search bar, Parcel order's lens type, Brands).
-class BagBtn extends StatelessWidget {
+class BagBtn extends ConsumerWidget {
   final bool cartOnly;
   const BagBtn({super.key, this.cartOnly = false});
 
   static const ownSearch = {'search', 'home', 'shop', 'lenstype', 'brands'};
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final s = AppScope.of(context);
-    final btn = IconBtn(Ic.bag, label: 'Cart', count: s.cart.length, onTap: s.openCart);
+    final apiCount = ref.watch(cartListProvider).whenOrNull(
+      data: (res) {
+        final bulkGroups = <String>{};
+        var parcelCount = 0;
+        for (final item in res.data.items) {
+          if (item.orderType.toLowerCase() == 'bulk') {
+            final eye = item.eye?.toString().toUpperCase();
+            final eyeKey = (eye == 'R' || eye == 'L') ? eye! : 'P';
+            bulkGroups.add('${item.productId.id}|$eyeKey');
+          } else {
+            parcelCount++;
+          }
+        }
+        return bulkGroups.length + parcelCount;
+      },
+    );
+    final btn = IconBtn(Ic.bag, label: 'Cart', count: apiCount ?? s.cart.length, onTap: s.openCart);
     final cart = s.nudge && s.cartWaiting ? CartNudge(child: btn) : btn;
     if (cartOnly || ownSearch.contains(s.screen)) return cart;
     return Row(
