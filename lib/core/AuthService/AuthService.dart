@@ -4,6 +4,7 @@ import 'package:dio/dio.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 import 'package:air_smart_lens/core/Data/BodyModel/GenrateLensQrCodeBodyModel.dart';
 import 'package:air_smart_lens/core/Data/BodyModel/ProfileUpdateBodyModel.dart';
+import 'package:air_smart_lens/core/Data/BodyModel/RxRequestBodyModel.dart';
 import 'package:air_smart_lens/core/Data/BodyModel/StockDecisionBodyModel.dart';
 import 'package:air_smart_lens/core/Data/BodyModel/SearchPowerBodyModel.dart';
 import 'package:air_smart_lens/core/Data/BodyModel/AddToCartBodyModel.dart';
@@ -16,6 +17,7 @@ import 'package:air_smart_lens/core/Data/BodyModel/SubCustomerUpdateBodyModel.da
 import 'package:air_smart_lens/core/Data/responseModel/SubCustomerSaveResModel.dart';
 import 'package:air_smart_lens/core/Data/responseModel/SubCustomersResModel.dart';
 import 'package:air_smart_lens/core/Data/responseModel/WishlistUpdateResModel.dart';
+import 'package:air_smart_lens/core/Data/responseModel/CheckoutOptionsResModel.dart';
 import 'package:air_smart_lens/core/Data/responseModel/CheckoutResModel.dart';
 import 'package:air_smart_lens/core/Data/BodyModel/catalogBodyModel.dart';
 import 'package:air_smart_lens/core/Data/responseModel/SearchPowerResModel.dart' show SearchPowerResModel;
@@ -32,6 +34,8 @@ import 'package:air_smart_lens/core/Data/responseModel/NotificationsResModel.dar
 import 'package:air_smart_lens/core/Data/responseModel/OrderCancelledResModel.dart';
 import 'package:air_smart_lens/core/Data/responseModel/OrderDetailsResModel.dart';
 import 'package:air_smart_lens/core/Data/responseModel/OrderListResModel.dart';
+import 'package:air_smart_lens/core/Data/responseModel/RxOrderResModel.dart';
+import 'package:air_smart_lens/core/Data/responseModel/RxRequestResModel.dart';
 import 'package:air_smart_lens/core/Data/responseModel/ProfileUpdateResModel.dart';
 import 'package:air_smart_lens/core/Data/responseModel/getSaveletterResModel.dart';
 import 'package:air_smart_lens/core/Data/responseModel/moveToCartResModel.dart';
@@ -512,14 +516,25 @@ class AuthService {
     required String orderType,
     String paymentMode = 'Credit',
     bool isUrgentDelivery = false,
-    String deliveryPartner = 'Blue Dart',
+    String deliveryPartner = '',
+    String? courierMode,
+    String? address,
+    CheckoutShipAddress? ship,
+    String? customerRef,
+    String? note,
   }) {
     return api.checkout(
       CheckoutBodyModel(
         orderType: orderType,
         paymentMode: paymentMode,
         isUrgentDelivery: isUrgentDelivery,
+        isUrgent: isUrgentDelivery,
         deliveryPartner: deliveryPartner,
+        courierMode: courierMode,
+        address: address,
+        ship: ship,
+        customerRef: customerRef,
+        note: note,
       ),
     );
   }
@@ -611,5 +626,29 @@ class AuthService {
     int limit = 100,
   }) async {
     return api.getPriceList(brand, lensType, search, page, limit);
+  }
+
+  Future<RxOrderResModel> rxOrdersData() async {
+    try {
+      return await api.rxOrders();
+    } catch (e) {
+      rethrow;
+    }
+  }
+
+  Future<RxRequestResModel> createRxRequestData(RxRequestBodyModel body) async {
+    try {
+      return await api.createRxRequest(body);
+    } catch (e) {
+      rethrow;
+    }
+  }
+
+  Future<CheckoutOptionsResModel> checkoutOptionsData() async {
+    try {
+      return await api.checkoutOptions();
+    } catch (e) {
+      rethrow;
+    }
   }
 }

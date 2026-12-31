@@ -807,7 +807,7 @@ class Item {
   final double cyl;
   final dynamic axis;
   final dynamic add;
-  final int quantity;
+  final num quantity; // half pairs too: 0.5, 1.5
   final num unitPrice;
   final bool isBackorder;
   final dynamic eye;
@@ -854,7 +854,7 @@ class Item {
         cyl: _asDouble(json['cyl']),
         axis: json['axis'],
         add: json['add'],
-        quantity: _asInt(json['quantity']),
+        quantity: _asNum(json['quantity']),
         unitPrice: _asNum(json['unit_price']),
         isBackorder: _asBool(json['is_backorder']),
         eye: json['eye'],

@@ -1,13 +1,20 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../Screens/Home_Screen/Provider/RxOrderProvider.dart';
+import '../../core/AuthService/AuthServiceProvider.dart';
+import '../../core/Data/BodyModel/RxRequestBodyModel.dart' as rx_body;
+import '../../core/Data/responseModel/RxOrderResModel.dart' as rx_res;
 import '../../core/format.dart';
 import '../../core/models.dart';
 import '../../state/app_state.dart';
 import '../art.dart';
 import '../icons.dart';
+import '../lens3d.dart' show LoaderLens;
 import '../shell.dart';
 import '../theme.dart';
 import '../widgets.dart';
+import 'order_screens.dart' show OrdersScreenWidget;
 import 'parcel_screens.dart' show typeName;
 
 /// RX orders are progressive only: the RX progressive made at the lab to the
@@ -16,7 +23,6 @@ ScreenView rxHomeScreen(BuildContext context, AppState s) {
   final c = context.c;
   final rxp = s.catalog.where((p) => p.rx).firstOrNull;
   final pr = rxp != null ? s.fromPrice(rxp) : null;
-  final stages = s.content.rxStages;
   return ScreenView([
     Hd(s.tr('RX order'), right: const BagBtn()),
     Container(
@@ -52,54 +58,138 @@ ScreenView rxHomeScreen(BuildContext context, AppState s) {
       padding: const EdgeInsets.only(top: 12),
       child: Row(children: [Btn('Enter the RX power', onTap: () => s.rxType(LensType.prog))]),
     ),
-    const Sec('Your RX orders'),
-    Gap([
-      for (final o in s.content.rxLabOrders)
-        CardBox(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      o.id,
-                      style: TextStyle(fontWeight: FontWeight.w600, color: c.ink),
-                    ),
-                  ),
-                  Pill(o.status, kind: o.kind),
-                ],
-              ),
-              Padding(
-                padding: const EdgeInsets.only(top: 4),
-                child: Text(o.desc, style: TextStyle(fontSize: 12, color: c.ink2)),
-              ),
-              Tooltip(
-                message: stages[o.stage],
-                child: Stages(count: stages.length, upTo: o.stage),
-              ),
-              Padding(
-                padding: const EdgeInsets.only(top: 6),
-                child: Text.rich(
-                  TextSpan(
+    _RxHomeOrdersSection(s: s),
+  ]);
+}
+
+class _RxHomeOrdersSection extends ConsumerWidget {
+  final AppState s;
+  const _RxHomeOrdersSection({required this.s});
+
+  String _lineText(rx_res.Line l) {
+    final parts = <String>[
+      if (l.eye != null && l.eye!.isNotEmpty) l.eye!.toUpperCase(),
+      if (l.sph != null) 'SPH ${fmt(l.sph!)}',
+      if (l.cyl != null) 'CYL ${fmt(l.cyl!)}',
+      if (l.axis != null) 'AXIS ${l.axis}°',
+      if (l.add != null) 'ADD +${l.add! % 1 == 0 ? l.add!.toInt() : l.add}',
+      if (l.pairs != null) '${l.pairs} pair${l.pairs == 1 ? '' : 's'}',
+    ];
+    return parts.join(' · ');
+  }
+
+  String _dateText(DateTime? dt) {
+    if (dt == null) return '';
+    final d = dt.toLocal();
+    return '${d.day.toString().padLeft(2, '0')}/${d.month.toString().padLeft(2, '0')}/${d.year}';
+  }
+
+  String _pillKind(String? statusKey) {
+    final k = (statusKey ?? '').toLowerCase();
+    if (k.contains('complete') || k.contains('deliver') || k.contains('confirm') || k.contains('approv')) return 'ok';
+    if (k.contains('cancel') || k.contains('reject')) return 'bad';
+    return 'warn';
+  }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final c = context.c;
+    final rxAsync = ref.watch(rxOrdersProvider);
+
+    void openAll() {
+      OrdersScreenWidget.startOnRx = true;
+      s.go('orders');
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        HeadRow(
+          'Your RX orders',
+          right: LinkBtn('View all', onTap: openAll),
+        ),
+        rxAsync.when(
+          loading: () => const Padding(
+            padding: EdgeInsets.symmetric(vertical: 28),
+            child: Center(child: LoaderLens(size: 56)),
+          ),
+          error: (e, _) => Padding(
+            padding: const EdgeInsets.symmetric(vertical: 16),
+            child: Column(
+              children: [
+                Text('Failed to load RX orders', style: TextStyle(fontSize: 13, color: c.ink2)),
+                const SizedBox(height: 8),
+                SBtn('Retry', onTap: () => ref.invalidate(rxOrdersProvider)),
+              ],
+            ),
+          ),
+          data: (res) {
+            final requests = res.data?.requests ?? const <rx_res.Request>[];
+            if (requests.isEmpty) {
+              return const Padding(
+                padding: EdgeInsets.symmetric(vertical: 16),
+                child: EmptyState('No RX orders yet', 'Your RX orders will appear here.'),
+              );
+            }
+            final latest = requests.take(2).toList();
+            return Gap([
+              for (final req in latest)
+                CardBox(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      for (var i = 0; i < stages.length; i++) ...[
-                        if (i > 0) const TextSpan(text: ' · '),
-                        TextSpan(
-                          text: stages[i],
-                          style: i == o.stage ? TextStyle(fontWeight: FontWeight.w600, color: c.ink) : null,
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              (req.requestNumber?.trim().isNotEmpty == true) ? req.requestNumber! : (req.id ?? 'RX Order'),
+                              style: TextStyle(fontWeight: FontWeight.w600, color: c.ink),
+                            ),
+                          ),
+                          if (req.status != null && req.status!.trim().isNotEmpty) Pill(req.status!, kind: _pillKind(req.statusKey)),
+                        ],
+                      ),
+                      if (req.createdAt != null)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 4),
+                          child: Text(_dateText(req.createdAt), style: TextStyle(fontSize: 11.5, color: c.mute)),
                         ),
-                      ],
+                      if (req.lines != null && req.lines!.isNotEmpty)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 6),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              for (final line in req.lines!)
+                                Padding(
+                                  padding: const EdgeInsets.only(bottom: 2),
+                                  child: Text(
+                                    _lineText(line),
+                                    style: TextStyle(fontSize: 12, color: c.ink, fontFeatures: kTabular),
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ),
+                      if (req.reference != null && req.reference!.trim().isNotEmpty)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 4),
+                          child: Text('Ref: ${req.reference!.trim()}', style: TextStyle(fontSize: 12, color: c.ink2)),
+                        ),
+                      if (req.note != null && req.note!.trim().isNotEmpty)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 2),
+                          child: Text('Note: ${req.note!.trim()}', style: TextStyle(fontSize: 12, color: c.ink2)),
+                        ),
                     ],
                   ),
-                  style: TextStyle(fontSize: 12, color: c.ink2),
                 ),
-              ),
-            ],
-          ),
+            ]);
+          },
         ),
-    ]),
-  ]);
+      ],
+    );
+  }
 }
 
 /// RX details: the RX progressive with its price when the power is in its range;
@@ -108,10 +198,7 @@ ScreenView rxDetailsScreen(BuildContext context, AppState s) {
   final c = context.c;
   final lt = s.lens;
   final d = s.rxd;
-  final m = s.matches;
   final pw = s.rxL != null ? 'R ${powerTxt(s.rx, lt)} · L ${powerTxt(s.rxL!, lt)}' : 'R and L ${powerTxt(s.rx, lt)}';
-  final axisMoved = m.isNotEmpty && [(s.rx, m[0].uR), (s.rxL ?? s.rx, m[0].uL ?? m[0].uR)].any((x) => x.$1.cyl != 0 && x.$1.axis != x.$2.axis);
-  final pr = d.pick != null && d.pick! >= 0 && d.pick! < m.length ? s.pairPrice(m[d.pick!].p, m[d.pick!].li, m[d.pick!].liL) : null;
   Widget pickRow({required bool on, required Widget thumb, required String title, required String sub, required Widget price, required VoidCallback onTap}) =>
       RowCard(
         onTap: onTap,
@@ -130,39 +217,82 @@ ScreenView rxDetailsScreen(BuildContext context, AppState s) {
     ),
     const Sec('Lens', margin: EdgeInsets.only(top: 4, bottom: 8)),
     Gap([
-      for (var i = 0; i < m.length; i++)
-        () {
-          final x = m[i];
-          final xp = s.pairPrice(x.p, x.li, x.liL);
-          return pickRow(
-            on: d.pick == i,
-            onTap: () => s.rxPick(i),
-            thumb: ThumbBox(child: ProductArt(x.p)),
-            title: shortName(x.p),
-            sub: 'Made to order · ${rg(x.p.lines[x.li].range)}${axisMoved ? ' · axis made as ${x.uR.axis}°' : ''}',
-            price: xp != null && s.showPrice ? PriceLineText(price: money(xp)) : const SizedBox.shrink(),
-          );
-        }(),
       pickRow(
-        on: d.pick == -1,
+        on: true,
         onTap: () => s.rxPick(-1),
         thumb: const IconThumb(Ic.rx),
         title: 'RX request',
-        sub: m.isNotEmpty ? 'Ask staff to check with the lab' : 'Staff check with the lab and call you with the price and date',
+        sub: 'Staff check with the lab and call you with the price and date',
         price: Text('Price on call', style: TextStyle(fontSize: 12, color: c.ink2)),
       ),
     ]),
-    if (m.isEmpty)
-      NoteBox.text(
-        'This power is outside the RX progressive range (sphere 0 to ±2.00, cylinder up to 2.00, ADD +1.00 to +3.00). Send it as an RX request and our staff will check it with the lab.',
-        kind: 'warn',
-      ),
     const Sec('Patient reference (optional)'),
     StateField(initial: d.ref, hint: 'e.g. Mrs Sharma, job 214', onChanged: (v) => s.rxd.ref = v, label: 'Patient reference'),
     const Sec('Notes for the lab (optional)'),
     StateField(initial: d.note, hint: 'e.g. fitting height 18 mm, thin edge', onChanged: (v) => s.rxd.note = v, label: 'Notes for the lab'),
     NoteBox.text(
-      'RX lenses are made after the order is confirmed and cannot be cancelled once at the lab. ${d.pick == -1 ? 'Staff call within the working day.' : 'Delivery usually in a few working days.'}',
+      'RX lenses are made after the order is confirmed and cannot be cancelled once at the lab. Staff call within the working day.',
     ),
-  ], foot: Btn(d.pick == -1 ? 'Add RX request to cart' : 'Add to cart${pr != null && s.showPrice ? ' · ${money(pr)}' : ''}', onTap: s.rxAdd));
+  ], foot: _SubmitRxRequestButton(s: s));
+}
+
+/// An ADD as it is, 1.25 too (it was rounded to 1 before); a whole one without decimals.
+num _rxAdd(double v) => v == v.roundToDouble() ? v.toInt() : v;
+
+class _SubmitRxRequestButton extends ConsumerWidget {
+  final AppState s;
+  const _SubmitRxRequestButton({required this.s});
+
+  Future<void> _submit(BuildContext context, WidgetRef ref) async {
+    if (s.loader != null) return;
+    final lt = s.lens;
+    final r = s.rx;
+    final l = s.rxL ?? s.rx;
+    final body = rx_body.RxRequestBodyModel(
+      lines: [
+        rx_body.Line(
+          eye: 'R',
+          sph: r.sph,
+          cyl: r.cyl,
+          axis: r.axis,
+          add: _rxAdd(r.add),
+          pairs: 1,
+        ),
+        rx_body.Line(
+          eye: 'L',
+          sph: l.sph,
+          cyl: l.cyl,
+          axis: l.axis,
+          add: _rxAdd(l.add),
+          pairs: 1,
+        ),
+      ],
+      lensHint: typeName[lt] ?? lt,
+      reference: s.rxd.ref.trim(),
+      note: s.rxd.note.trim(),
+    );
+
+    s.showLoader('Submitting RX request...', null);
+    try {
+      final res = await ref.read(authServiceProvider).createRxRequestData(body);
+      s.hideLoader();
+      if (res.error == true) {
+        s.toast(res.message ?? 'Could not submit RX request.');
+        return;
+      }
+      s.sound.add();
+      s.rxd = RxDetails();
+      ref.invalidate(rxOrdersProvider);
+      s.go('rxhome');
+      s.toast(res.message ?? 'RX request submitted');
+    } catch (e) {
+      s.hideLoader();
+      s.toast('Could not submit RX request: $e');
+    }
+  }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    return Btn('Submit RX request', onTap: () => _submit(context, ref));
+  }
 }

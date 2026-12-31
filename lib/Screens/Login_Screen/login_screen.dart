@@ -1,5 +1,3 @@
-import 'dart:developer';
-
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -103,7 +101,6 @@ Future<void> _handleVerifyOtp(
         await box.flush();
         s.persona = (res.data?.isSubCustomer == true) ? 'sub' : 'owner';
         s.store.setString('asl.token', token.toString());
-        log('Token saved successfully in Hive: $token');
       }
       s.toast(res.message ?? 'Logged in successfully');
       s.hist = [];

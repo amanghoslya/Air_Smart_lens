@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../Screens/Browse_Screen/Provider/wishlistProvider.dart';
 import '../../Screens/Home_Screen/Provider/addToCartProvider.dart';
+import '../../Screens/Home_Screen/Provider/cartSyncProvider.dart';
 import '../../Screens/Home_Screen/Provider/catalogProvider.dart';
 import '../../Screens/Home_Screen/Provider/productDetailsProvider.dart';
 import '../../core/AuthService/AuthServiceProvider.dart';
@@ -59,19 +59,30 @@ class _ApiStockTypeBodyState extends ConsumerState<ApiStockTypeBody> {
     final c = context.c;
     final s = widget.s;
     final cat = ref.watch(catalogProvider);
-    final wishItems = ref.watch(wishlistProvider).valueOrNull ?? const [];
 
-    final apiProducts = <Product>[
-      for (final w in wishItems)
-        if (w.id == null || s.wishApi[w.id!.trim()] != false) s.registerApiProduct(wishlistCatalogItem(w), fallbackLensType: LensType.sv),
-    ];
-    if (apiProducts.isEmpty && cat.products.isNotEmpty) {
-      for (final el in cat.products.take(8)) {
-        final p = s.registerApiProduct(el, fallbackLensType: LensType.sv);
-        if (!p.rx) apiProducts.add(p);
-      }
+    if (cat.isLoading && cat.lensTypes.isEmpty) {
+      return SizedBox(
+        height: MediaQuery.of(context).size.height * 0.55,
+        child: const Center(
+          child: LoaderLens(size: 96),
+        ),
+      );
     }
-    final quickProducts = apiProducts.isNotEmpty ? apiProducts.where((p) => !p.rx).take(8).toList() : [for (final pid in s.data.meta.favs) s.product(pid)];
+
+    // Only the "My products" strip below used these; it is commented out, so they are not worked out on every redraw.
+    // final wishItems = ref.watch(wishlistProvider).valueOrNull ?? const [];
+
+    // final apiProducts = <Product>[
+    //   for (final w in wishItems)
+    //     if (w.id == null || s.wishApi[w.id!.trim()] != false) s.registerApiProduct(wishlistCatalogItem(w), fallbackLensType: LensType.sv),
+    // ];
+    // if (apiProducts.isEmpty && cat.products.isNotEmpty) {
+    //   for (final el in cat.products.take(8)) {
+    //     final p = s.registerApiProduct(el, fallbackLensType: LensType.sv);
+    //     if (!p.rx) apiProducts.add(p);
+    //   }
+    // }
+    // final quickProducts = apiProducts.isNotEmpty ? apiProducts.where((p) => !p.rx).take(8).toList() : [for (final pid in s.data.meta.favs) s.product(pid)];
 
     int? countFor(String lt) {
       for (final item in cat.lensTypes) {
@@ -89,7 +100,7 @@ class _ApiStockTypeBodyState extends ConsumerState<ApiStockTypeBody> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const Sec('My products · straight to the ranges', margin: EdgeInsets.only(top: 4, bottom: 8)),
+        const Sec('Choose the lens type', margin: EdgeInsets.only(top: 4, bottom: 8)),
         // Strip(
         //   gap: 10,
         //   padding: const EdgeInsets.only(bottom: 4),
@@ -208,6 +219,9 @@ class _ApiStockPickBodyState extends ConsumerState<ApiStockPickBody> {
     }
   }
 
+  /// The list and page after which the search last asked for more.
+  (String?, int)? _searched;
+
   Widget _buildList(AppState s, List<Product> source, {bool isLoadMore = false}) {
     final q = s.q.trim();
     var ps = source.where((p) => !p.rx && (s.stype == null || p.ptype == s.stype)).toList();
@@ -239,6 +253,12 @@ class _ApiStockPickBodyState extends ConsumerState<ApiStockPickBody> {
     ].where((g) => g.$2.isNotEmpty).toList();
 
     if (ps.isEmpty) {
+      if (isLoadMore) {
+        return const Padding(
+          padding: EdgeInsets.symmetric(vertical: 48),
+          child: Center(child: LoaderLens(size: 84)),
+        );
+      }
       return const EmptyState('No products', 'Try another word or lens type.');
     }
     return Column(
@@ -268,14 +288,22 @@ class _ApiStockPickBodyState extends ConsumerState<ApiStockPickBody> {
         padding: EdgeInsets.symmetric(vertical: 48),
         child: Center(child: LoaderLens(size: 84)),
       ),
-      error: (_, __) => _buildList(s, s.catalog),
+      error: (_, __) => LoadFailed('the products', onRetry: () => ref.invalidate(bulkCatalogProvider(s.stype ?? ''))),
       data: (page) {
+        // The search looks through the pages loaded so far: while something is typed the next pages load too, one
+        // after another, so a lens on a later page is found. A page that fails is asked for again on scrolling.
+        if (s.q.trim().isNotEmpty && page.hasNextPage && !page.isLoadMore && _searched != (s.stype, page.pageNo)) {
+          _searched = (s.stype, page.pageNo);
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (mounted) ref.read(bulkCatalogProvider(s.stype ?? '').notifier).loadMore();
+          });
+        }
         final apiList = [
           for (final el in page.items) s.registerApiProduct(el, fallbackLensType: fallbackType),
         ];
         return _buildList(
           s,
-          apiList.isNotEmpty ? apiList : s.catalog,
+          apiList,
           isLoadMore: page.isLoadMore,
         );
       },
@@ -404,6 +432,7 @@ ScreenView gridScreen(BuildContext context, AppState s) {
             return q > 0 ? nfmt(q * mul) : null;
           },
           soon: true,
+          priceFactor: (p.ptype == LensType.prog ? e != 'P' : s.unit == 'pcs') ? 0.5 : 1.0,
         ),
       ),
       if (p.ptype == LensType.prog) ...[
@@ -604,6 +633,7 @@ class _BulkAddBtn extends ConsumerWidget {
       label,
       expand: false,
       minWidth: 170,
+      loading: s.adding,
       onTap: enabled ? () => addGridToCart(ref, s, p) : null,
     );
   }
@@ -653,10 +683,16 @@ Future<void> addGridToCart(WidgetRef ref, AppState s, Product p) async {
     s.addGrid();
     return;
   }
+  FocusManager.instance.primaryFocus?.unfocus(); // closes the keyboard, so no box changes while it is being sent
 
   await sendToCart(
+    ref,
     s,
-    () => postCartItems(ref.read(authServiceProvider), items: items, unit: itemUnit, orderType: 'bulk'),
+    () async {
+      final service = ref.read(authServiceProvider);
+      await removeEditedGrid(service, s); // opened with Edit in the cart: the old quantities go first
+      await postCartItems(service, items: items, unit: itemUnit, orderType: s.bulk.grp ?? (s.via == 'parcel' ? 'parcel' : 'bulk'));
+    },
     s.addGrid,
   );
 }

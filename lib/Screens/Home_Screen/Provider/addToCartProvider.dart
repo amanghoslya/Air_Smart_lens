@@ -54,7 +54,7 @@ Future<void> postCartItems(
 /// Same power in both eyes: one item, counted in the draft's unit. Different powers (progressive,
 /// pair): one item per eye, each that many pieces, since every eye gets one lens per pair.
 /// Throws [AddToCartException] when the server answers with `error: true`.
-Future<void> postCartDraft(AuthService service, {required String productId, required CartPowerDraft d}) async {
+Future<void> postCartDraft(AuthService service, {required String productId, required CartPowerDraft d, String orderType = 'parcel'}) async {
   AddToCartBodyItem item(CartPowerEye e, {String? unit}) => AddToCartBodyItem(
         productId: productId,
         sph: e.sph,
@@ -67,5 +67,5 @@ Future<void> postCartDraft(AuthService service, {required String productId, requ
 
   final left = d.left;
   final items = left == null ? [item(d.right)] : [item(d.right, unit: 'piece'), item(left, unit: 'piece')];
-  await postCartItems(service, items: items, unit: d.unit);
+  await postCartItems(service, items: items, unit: d.unit, orderType: orderType);
 }

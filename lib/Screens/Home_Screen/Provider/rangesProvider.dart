@@ -68,13 +68,18 @@ class RangesNotifier extends StateNotifier<RangesState> {
     fetchRanges(type: 'KT');
   }
 
+  /// Goes up with every call: when the type is changed quickly, a slow answer for the old type is dropped.
+  int _call = 0;
+
   Future<void> fetchRanges({String? type}) async {
     final reqType = type ?? state.selectedType;
+    final call = ++_call;
     state = state.copyWith(isLoading: true, selectedType: reqType, error: null);
 
     try {
       final service = ref.read(authServiceProvider);
       final res = await service.getRangesData(type: reqType);
+      if (!mounted || call != _call) return;
 
       final data = res.data;
       final newTypeCounts = <String, int>{
@@ -93,8 +98,12 @@ class RangesNotifier extends StateNotifier<RangesState> {
         error: null,
       );
     } catch (e) {
+      if (!mounted || call != _call) return;
       state = state.copyWith(
         isLoading: false,
+        groups: const [], // never the ranges of another lens type
+        ranges: const [],
+        totalRanges: 0,
         error: e.toString(),
       );
     }

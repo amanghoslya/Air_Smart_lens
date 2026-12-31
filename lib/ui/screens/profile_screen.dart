@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
 import '../../Screens/Browse_Screen/Provider/getProfileProvider.dart';
+import '../../Screens/Home_Screen/Provider/cartSyncProvider.dart' show cartErrorText;
 import '../../core/AuthService/AuthServiceProvider.dart';
 import '../../core/Data/BodyModel/ProfileUpdateBodyModel.dart';
 import '../../core/Data/responseModel/getProfileResModel.dart';
@@ -13,6 +14,7 @@ import '../../core/format.dart';
 import '../../state/app_state.dart';
 import '../lens3d.dart' show LoaderLens;
 import '../shell.dart';
+import '../widgets.dart' show Hd, LoadFailed;
 
 ScreenView profileScreen(BuildContext context, AppState s) => ScreenView([
       ProfileScreenWidget(s: s),
@@ -97,6 +99,7 @@ class _ProfileScreenWidgetState extends State<ProfileScreenWidget> {
       final service = ref.read(authServiceProvider);
       final response = await service.uploadImageData(file: _pickedProfileImage!);
       final newUrl = response.data?.imageUrl;
+      if (!mounted) return;
 
       if (newUrl != null && newUrl.isNotEmpty) {
         setState(() {
@@ -114,10 +117,11 @@ class _ProfileScreenWidgetState extends State<ProfileScreenWidget> {
       }
     } catch (e, st) {
       _logApiError('ProfileImageUpload', e, st);
+      if (!mounted) return;
       setState(() {
         _isUploadingImage = false;
       });
-      widget.s.info('Image upload failed: $e');
+      widget.s.info(cartErrorText(e, 'Could not upload the photo. Try again.'));
     }
   }
 
@@ -134,7 +138,10 @@ class _ProfileScreenWidgetState extends State<ProfileScreenWidget> {
     final city = _cityController.text.trim();
     final state = _stateController.text.trim();
     final pincode = _pincodeController.text.trim();
-    final email = (profile?.email?.trim().isNotEmpty == true ? profile!.email! : null) ?? 'vk@gmail.com';
+    final email = profile?.email; // as it is on the server; never a made-up one
+
+    // '—' is only how an empty field is shown: it must not be saved as an address, city or PIN code
+    String? sent(String typed, String? old) => typed.isNotEmpty && typed != '—' ? typed : old;
 
     setState(() {
       _isSaving = true;
@@ -146,20 +153,21 @@ class _ProfileScreenWidgetState extends State<ProfileScreenWidget> {
           (_isImageUploaded && _uploadedImageUrl != null && _uploadedImageUrl!.isNotEmpty) ? _uploadedImageUrl : (_customProfilePic ?? profile?.profilePic);
 
       final body = ProfileUpdateBodyModel(
-        name: name.isNotEmpty ? name : profile?.name,
-        companyName: companyName.isNotEmpty ? companyName : profile?.companyName,
+        name: sent(name, profile?.name),
+        companyName: sent(companyName, profile?.companyName),
         email: email,
-        whatsappNumber: whatsapp.isNotEmpty ? whatsapp : profile?.whatsappNumber,
-        address: address.isNotEmpty ? address : profile?.address,
-        city: city.isNotEmpty ? city : profile?.city,
-        state: state.isNotEmpty ? state : profile?.state,
-        pincode: pincode.isNotEmpty ? pincode : profile?.pincode,
+        whatsappNumber: sent(whatsapp, profile?.whatsappNumber),
+        address: sent(address, profile?.address),
+        city: sent(city, profile?.city),
+        state: sent(state, profile?.state),
+        pincode: sent(pincode, profile?.pincode),
         profilePic: photoUrl,
       );
 
       final service = ref.read(authServiceProvider);
       final response = await service.profileUpdateData(body: body);
 
+      if (!mounted) return;
       if (response.error == true) {
         log('[ProfileUpdate] API Error: code=${response.code}, message=${response.message}');
         setState(() {
@@ -194,10 +202,11 @@ class _ProfileScreenWidgetState extends State<ProfileScreenWidget> {
       widget.s.info(response.message ?? 'Profile updated successfully');
     } catch (e, st) {
       _logApiError('ProfileUpdate', e, st);
+      if (!mounted) return;
       setState(() {
         _isSaving = false;
       });
-      widget.s.info('Failed to update profile: $e');
+      widget.s.info(cartErrorText(e, 'Could not update the profile. Try again.'));
     }
   }
 
@@ -234,7 +243,13 @@ class _ProfileScreenWidgetState extends State<ProfileScreenWidget> {
 
         return profileAsync.when(
           loading: () => _buildLoadingState(context, ref),
-          error: (e, st) => _buildContent(context, null, ref),
+          error: (e, st) => Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const Hd('Profile'),
+              LoadFailed('your profile', onRetry: () => ref.invalidate(getProfileProvider)),
+            ],
+          ),
           data: (res) => _buildContent(context, res.data, ref),
         );
       },
@@ -249,10 +264,10 @@ class _ProfileScreenWidgetState extends State<ProfileScreenWidget> {
           context,
           ref: ref,
           profile: null,
-          companyName: widget.s.cust.name,
-          entity: 'VK Smart Lens',
-          approvalStatus: 'APPROVED',
-          accountStatus: 'Credit Account',
+          companyName: widget.s.apiCustomer?.name ?? '',
+          entity: '—',
+          approvalStatus: '—',
+          accountStatus: '—',
         ),
         SizedBox(
           height: MediaQuery.of(context).size.height * 0.55,
@@ -285,44 +300,44 @@ class _ProfileScreenWidgetState extends State<ProfileScreenWidget> {
             : profile?.name?.trim().isNotEmpty == true
                 ? profile!.name!
                 : null) ??
-        widget.s.cust.name;
+        '—';
 
-    final rawCustomerName = (profile?.name?.trim().isNotEmpty == true ? profile!.name! : null) ?? widget.s.cust.name;
+    final rawCustomerName = (profile?.name?.trim().isNotEmpty == true ? profile!.name! : null) ?? '—';
 
-    final rawEntity = (profile?.entity?.trim().isNotEmpty == true ? profile!.entity! : null) ?? 'Arah Optical';
+    final rawEntity = (profile?.entity?.trim().isNotEmpty == true ? profile!.entity! : null) ?? '—';
 
-    final phone = (profile?.phone?.trim().isNotEmpty == true ? profile!.phone! : null) ?? '9876543211';
+    final phone = (profile?.phone?.trim().isNotEmpty == true ? profile!.phone! : null) ?? '—';
 
     final rawWhatsappNumber = (profile?.whatsappNumber?.trim().isNotEmpty == true ? profile!.whatsappNumber! : null) ?? phone;
 
-    final email = (profile?.email?.trim().isNotEmpty == true ? profile!.email! : null) ?? 'vk@gmail.com';
+    final email = (profile?.email?.trim().isNotEmpty == true ? profile!.email! : null) ?? '—';
 
-    final landline = (profile?.landlineNumber != null && profile?.landlineNumber != 0) ? profile!.landlineNumber.toString() : '141285385';
+    final landline = (profile?.landlineNumber != null && profile?.landlineNumber != 0) ? profile!.landlineNumber.toString() : '—';
 
     final tier = (profile?.pricingTier?.trim().isNotEmpty == true
             ? profile!.pricingTier!
             : profile?.stockGrade?.trim().isNotEmpty == true
                 ? profile!.stockGrade!
                 : null) ??
-        'STOCK PLATINUM';
+        '—';
 
-    final approvalStatus = (profile?.approvalStatus?.trim().isNotEmpty == true ? profile!.approvalStatus!.toUpperCase() : null) ?? 'APPROVED';
+    final approvalStatus = (profile?.approvalStatus?.trim().isNotEmpty == true ? profile!.approvalStatus!.toUpperCase() : null) ?? '—';
 
-    final accountStatus = (profile?.accountStatus?.trim().isNotEmpty == true ? profile!.accountStatus! : null) ?? 'Credit Account';
+    final accountStatus = (profile?.accountStatus?.trim().isNotEmpty == true ? profile!.accountStatus! : null) ?? '—';
 
-    final rawId = profile?.id ?? '3B54FE77';
+    final rawId = profile?.id ?? '—';
     final customerId = rawId.length >= 8 ? rawId.substring(rawId.length - 8).toUpperCase() : rawId.toUpperCase();
 
-    final creditLimit = profile?.creditLimit ?? profile?.totalLimit ?? widget.s.cust.limit;
+    final creditLimit = profile?.creditLimit ?? profile?.totalLimit ?? 0;
     final formattedCreditLimit = money(creditLimit);
 
-    final rawCity = (profile?.city?.trim().isNotEmpty == true ? profile!.city! : null) ?? 'Jaipur';
-    final rawState = (profile?.state?.trim().isNotEmpty == true ? profile!.state! : null) ?? 'Rajasthan';
+    final rawCity = (profile?.city?.trim().isNotEmpty == true ? profile!.city! : null) ?? '—';
+    final rawState = (profile?.state?.trim().isNotEmpty == true ? profile!.state! : null) ?? '—';
 
     final rawAddress = (profile?.address?.trim().isNotEmpty == true ? profile!.address! : null) ?? '—';
     final rawPincode = (profile?.pincode?.trim().isNotEmpty == true ? profile!.pincode! : null) ?? '—';
     final rawCountry = (profile?.country?.trim().isNotEmpty == true ? profile!.country! : null) ?? 'India';
-    final rawCourier = (profile?.preferredCourier?.trim().isNotEmpty == true ? profile!.preferredCourier! : null) ?? 'Standard';
+    final rawCourier = (profile?.preferredCourier?.trim().isNotEmpty == true ? profile!.preferredCourier! : null) ?? '—';
 
     final gstNo = (profile?.gstNo?.trim().isNotEmpty == true ? profile!.gstNo! : null) ?? '—';
     final panNo = (profile?.panNumber?.trim().isNotEmpty == true ? profile!.panNumber! : null) ?? '—';

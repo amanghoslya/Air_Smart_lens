@@ -93,11 +93,11 @@ class _AccountScreenWidgetState extends ConsumerState<AccountScreenWidget> {
             : profile?.name?.trim().isNotEmpty == true
                 ? profile!.name
                 : null) ??
-        s.cust.name;
-    final tier = (profile?.pricingTier?.trim().isNotEmpty == true ? profile!.pricingTier : null) ?? s.cust.tier;
-    final limit = profile?.creditLimit ?? profile?.totalLimit ?? s.cust.limit;
-    final outstanding = profile?.outstanding ?? s.cust.outstanding;
-    final head = limit - outstanding;
+        (s.signedIn ? s.apiCustomer?.name ?? 'My account' : s.cust.name);
+    final tier = (profile?.pricingTier?.trim().isNotEmpty == true ? profile!.pricingTier : null) ?? (s.signedIn ? s.apiCustomer?.tier ?? '' : s.cust.tier);
+    final limit = profile?.creditLimit ?? profile?.totalLimit ?? s.apiCustomer?.limit ?? 0;
+    final outstanding = profile?.outstanding ?? s.apiCustomer?.outstanding;
+    final head = limit - (outstanding ?? 0);
 
     Widget item(String t, String sub, VoidCallback onTap) => RowCard(title: t, sub: sub, chevron: true, onTap: onTap);
 
@@ -113,7 +113,7 @@ class _AccountScreenWidgetState extends ConsumerState<AccountScreenWidget> {
             children: [
               Display(name, margin: const EdgeInsets.only(top: 4, bottom: 6)),
               Muted(
-                '$tier · ${s.persona == 'owner' ? 'Owner' : s.persona == 'staff' ? 'Staff login' : 'Sub-customer'}',
+                '${tier.isEmpty ? '' : '$tier · '}${s.persona == 'owner' ? 'Owner' : s.persona == 'staff' ? 'Staff login' : 'Sub-customer'}',
                 small: false,
                 margin: const EdgeInsets.only(bottom: 14),
               ),
@@ -139,7 +139,7 @@ class _AccountScreenWidgetState extends ConsumerState<AccountScreenWidget> {
           if (s.persona != 'sub') ...[
             item(
               'Ledger',
-              'Statement, closing balance ${money(outstanding)}',
+              outstanding == null ? 'Statement' : 'Statement, closing balance ${money(outstanding)}',
               () => s.go('ledger'),
             ),
             item('Invoices', 'PDFs of every bill', () => s.go('invoices')),
@@ -686,21 +686,13 @@ class _ApiBrandScreenViewState extends ConsumerState<ApiBrandScreenView> {
 
     return allAsync.when(
       loading: () => _buildFullScreenLoader(context),
-      error: (_, __) {
-        _loadedOnce = true;
-        final ps = brandProducts(b, s.catalog);
-        final types = ['All', ...LensType.all.where((t) => ps.any((p) => p.ptype == t))];
-        final tab = types.contains(s.btab) ? s.btab : 'All';
-        final show = ps.where((p) => tab == 'All' || p.ptype == tab).toList();
-        return _buildLoadedPage(
-          context,
-          heroCount: info?.productCount ?? ps.length,
-          allProducts: ps,
-          show: show,
-          types: types,
-          tab: tab,
-        );
-      },
+      error: (_, __) => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Hd(displayName, right: const BagBtn()),
+          LoadFailed('the lenses', onRetry: () => ref.invalidate(brandCatalogProvider(allQuery))),
+        ],
+      ),
       data: (allPage) {
         final allProducts = [
           for (final el in allPage.items) s.registerApiProduct(el, fallbackLensType: LensType.sv),
@@ -907,7 +899,13 @@ class _SmartSearchResultsState extends ConsumerState<_SmartSearchResults> {
       return Padding(
         padding: const EdgeInsets.symmetric(vertical: 24),
         child: Center(
-          child: Text('Could not fetch search results.', style: TextStyle(fontSize: 13, color: c.ink2)),
+          child: Column(
+            children: [
+              Text('Could not fetch search results.', style: TextStyle(fontSize: 13, color: c.ink2)),
+              const SizedBox(height: 10),
+              Row(mainAxisSize: MainAxisSize.min, children: [SBtn('Retry', onTap: () => _triggerSearch(immediate: true))]),
+            ],
+          ),
         ),
       );
     }
@@ -951,10 +949,10 @@ class _SmartSearchResultsState extends ConsumerState<_SmartSearchResults> {
                     lensType: item.lensType,
                     productName: item.productName,
                     productCode: item.productCode,
-                    minSph: item.minSph ?? -0.25,
-                    maxSph: item.maxSph ?? -2.00,
-                    minCyl: item.minCyl ?? 0.0,
-                    maxCyl: item.maxCyl ?? 0.0,
+                    minSph: item.minSph,
+                    maxSph: item.maxSph,
+                    minCyl: item.minCyl,
+                    maxCyl: item.maxCyl,
                     rangeLabel: item.rangeLabel,
                     customerPrice: item.customerPrice,
                     isNegotiated: item.isNegotiated,

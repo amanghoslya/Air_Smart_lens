@@ -47,104 +47,186 @@ class PowerGridView extends StatefulWidget {
   State<PowerGridView> createState() => _PowerGridViewState();
 }
 
+/// The bulk grid. Only the boxes on screen are built, as plain text, and one text field moves to the box that is
+/// tapped. (Before, every box had a text field of its own, over two thousand in a wide range, and all of them
+/// were rebuilt on each tap, each digit and each step of the keyboard's slide, so the keyboard opened late.)
 class _PowerGridViewState extends State<PowerGridView> {
   static const cellW = 46.0, rowH = 37.0, headH = 31.0;
   final _h = ScrollController(), _v = ScrollController(), _hHead = ScrollController(), _vCol = ScrollController();
-  final Map<String, TextEditingController> _ctl = {};
-  final Map<String, FocusNode> _fn = {};
+
+  /// The one text field: its box, text and focus. It stays the same field when it moves, so the keyboard stays open.
+  final _ctl = TextEditingController();
+  final _fn = FocusNode();
+  final _fieldKey = GlobalKey();
+  String? _active;
+
+  /// The rows and columns to draw: those on screen and one more on each side.
+  final _window = ValueNotifier<({int r0, int r1, int c0, int c1})>((r0: 0, r1: 0, c0: 0, c1: 0));
+  Size _view = Size.zero;
+
+  // Worked out once per grid, not on every redraw.
+  double? _firstW;
+  Widget? _headRow, _firstCol;
+  AppColors? _headFor;
 
   @override
   void initState() {
     super.initState();
     _h.addListener(() {
       if (_hHead.hasClients) _hHead.jumpTo(_h.offset);
+      _setWindow();
     });
     _v.addListener(() {
       if (_vCol.hasClients) _vCol.jumpTo(_v.offset);
+      _setWindow();
     });
+    _fn.addListener(_onFocus);
+  }
+
+  @override
+  void didUpdateWidget(PowerGridView old) {
+    super.didUpdateWidget(old);
+    if (!identical(old.gr, widget.gr)) {
+      _firstW = null;
+      _headRow = _firstCol = null;
+      _setWindow();
+    }
+    // Clear (or the trash below the grid) while a box is being typed in: the box empties too
+    final k = _active;
+    if (k != null && _shown(k).isEmpty && _typed > 0) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && _active == k && _shown(k).isEmpty && _typed > 0) _ctl.clear();
+      });
+    }
   }
 
   @override
   void dispose() {
-    for (final c in _ctl.values) {
-      c.dispose();
-    }
-    for (final f in _fn.values) {
-      f.dispose();
-    }
+    _fn.removeListener(_onFocus);
+    _fn.dispose();
+    _ctl.dispose();
     _h.dispose();
     _v.dispose();
     _hHead.dispose();
     _vCol.dispose();
+    _window.dispose();
     super.dispose();
   }
+
+  double get _typed => double.tryParse(_ctl.text.replaceAll(',', '.')) ?? 0;
 
   String _shown(String k) {
     final q = widget.values[k];
     return q != null && q > 0 ? nfmt(q * widget.mul) : '';
   }
 
-  TextEditingController _c(String k) => _ctl.putIfAbsent(k, () => TextEditingController(text: _shown(k)));
-  FocusNode _f(String k) => _fn.putIfAbsent(k, () {
-    final n = FocusNode();
-    n.addListener(() {
-      if (n.hasFocus) {
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (mounted && n.hasFocus) {
-            widget.onSelect(k);
-          }
-        });
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          final c = _c(k);
-          c.selection = TextSelection(baseOffset: 0, extentOffset: c.text.length);
-        });
-      } else if (widget.onLeave != null) {
-        widget.onLeave!(k, double.tryParse(_c(k).text) ?? 0);
+  void _setWindow() {
+    final rows = widget.gr.rows.length, cols = widget.gr.cols.length;
+    final y = _v.hasClients ? _v.offset : 0.0, x = _h.hasClients ? _h.offset : 0.0;
+    int lim(double v, int hi) => v.floor().clamp(0, hi);
+    _window.value = (
+      r0: lim(y / rowH - 1, rows),
+      r1: lim((y + _view.height) / rowH + 2, rows),
+      c0: lim(x / cellW - 1, cols),
+      c1: lim((x + _view.width) / cellW + 2, cols),
+    );
+  }
+
+  /// The row and column of box [k].
+  (int, int)? _placeOf(String k) {
+    for (var i = 0; i < widget.gr.rows.length; i++) {
+      for (var j = 0; j < widget.gr.cols.length; j++) {
+        if (gridKey(widget.gr.rows[i], widget.gr.cols[j]) == k) return (i, j);
       }
-      if (mounted) setState(() {});
+    }
+    return null;
+  }
+
+  bool _open(String k) => widget.gr.cells.contains(k) && widget.s.stock.cellStock(widget.p, widget.li, k).state != 'na';
+
+  /// The next box that takes a quantity, in reading order; null after the last one.
+  String? _nextOf(String k) {
+    var found = false;
+    for (final r in widget.gr.rows) {
+      for (final col in widget.gr.cols) {
+        final key = gridKey(r, col);
+        if (found && _open(key)) return key;
+        if (key == k) found = true;
+      }
+    }
+    return null;
+  }
+
+  void _onFocus() {
+    if (_fn.hasFocus || _active == null) return;
+    final k = _active!;
+    final v = _typed;
+    if (mounted) setState(() => _active = null);
+    widget.onLeave?.call(k, v);
+  }
+
+  void _openKeyboard() {
+    final field = _fieldKey.currentState;
+    if (field is TextSelectionGestureDetectorBuilderDelegate) {
+      (field as TextSelectionGestureDetectorBuilderDelegate).editableTextKey.currentState?.requestKeyboard();
+    }
+  }
+
+  /// Puts the text field in box [k] and opens the keyboard at once.
+  void _edit(String k) {
+    final was = _active;
+    final v = _typed;
+    final text = _shown(k);
+    setState(() => _active = k);
+    _ctl.value = TextEditingValue(text: text, selection: TextSelection(baseOffset: 0, extentOffset: text.length));
+    _fn.requestFocus();
+    if (was != null && was != k) _openKeyboard(); // it may have been closed with the phone's Back key
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      if (was != null && was != k) widget.onLeave?.call(was, v);
+      if (_active != k) return;
+      widget.onSelect(k);
+      _fieldKey.currentContext?.findRenderObject()?.showOnScreen(duration: const Duration(milliseconds: 120));
     });
-    return n;
-  });
+  }
+
+  void _next() {
+    final n = _active == null ? null : _nextOf(_active!);
+    n == null ? _fn.unfocus() : _edit(n);
+  }
 
   @override
   Widget build(BuildContext context) {
     final c = context.c;
     final s = widget.s;
     final gr = widget.gr;
-    final st = <String, StockStatus>{for (final k in gr.cells) k: s.stock.cellStock(widget.p, widget.li, k)};
-    final openKeys = [
-      for (final r in gr.rows)
-        for (final col in gr.cols)
-          if (gr.cells.contains(gridKey(r, col)) && st[gridKey(r, col)]!.state != 'na') gridKey(r, col),
-    ];
-    // keep the boxes in step with the order (Clear, Pairs / Pieces)
-    for (final k in openKeys) {
-      final want = _shown(k);
-      final ctl = _c(k);
-      final focused = _fn[k]?.hasFocus ?? false;
-      if (!focused && ctl.text != want) ctl.text = want;
-    }
     final labelStyle = TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: c.ink, fontFeatures: kTabular);
-    var firstW = 58.0;
-    for (final r in gr.rows) {
+    final head = gr.isAdd ? 'SPH/CYL · ADD' : 'SPH · CYL';
+    double widthOf(String text, TextStyle style) {
       final tp = TextPainter(
-        text: TextSpan(text: r.label, style: labelStyle),
+        text: TextSpan(text: text, style: style),
         textDirection: TextDirection.ltr,
       )..layout();
-      firstW = firstW < tp.width + 13 ? tp.width + 13 : firstW;
+      final w = tp.width + 13;
+      tp.dispose();
+      return w;
     }
-    final head = gr.isAdd ? 'SPH/CYL · ADD' : 'SPH · CYL';
-    final headTp = TextPainter(
-      text: TextSpan(text: head, style: labelStyle.copyWith(fontSize: 11)),
-      textDirection: TextDirection.ltr,
-    )..layout();
-    if (headTp.width + 13 > firstW) firstW = headTp.width + 13;
+
+    final firstW = _firstW ??= [
+      for (final r in gr.rows) widthOf(r.label, labelStyle),
+      widthOf(head, labelStyle.copyWith(fontSize: 11)),
+    ].fold<double>(58.0, (a, w) => w > a ? w : a);
     final total = headH + gr.rows.length * rowH;
     final height = total + 2 > widget.maxHeight ? widget.maxHeight : total + 2;
     final border = BorderSide(color: c.line);
     final headStyle = TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: c.ink2, fontFeatures: kTabular);
+    final numStyle = (Theme.of(context).textTheme.bodyLarge ?? const TextStyle()).merge(
+      TextStyle(fontSize: 16, fontWeight: FontWeight.w600, height: 1.25, fontFeatures: kTabular),
+    );
+    final hintStyle = numStyle.copyWith(color: c.mute, fontWeight: FontWeight.w400);
 
-    Widget cell(String k, GridRow r, double col) {
+    Widget cell(GridRow r, double col) {
+      final k = gridKey(r, col);
       final box = BoxDecoration(
         border: Border(bottom: border, right: border),
       );
@@ -159,7 +241,7 @@ class _PowerGridViewState extends State<PowerGridView> {
           ),
         );
       }
-      final cs = st[k]!;
+      final cs = s.stock.cellStock(widget.p, widget.li, k);
       if (cs.state == 'na') {
         return Semantics(
           label: 'N/A: not kept in this power',
@@ -175,27 +257,27 @@ class _PowerGridViewState extends State<PowerGridView> {
           ),
         );
       }
-      final f = _f(k);
-      final has = (widget.values[k] ?? 0) > 0;
+      final on = k == _active;
+      final text = _shown(k);
+      final has = text.isNotEmpty;
       final so = cs.state == 'zero';
-      final idx = openKeys.indexOf(k);
-      final last = idx == openKeys.length - 1;
+      final label = '${r.label} ${fmt(col)}${so ? ', sold out: typing here pre-orders it' : cs.low ? ', low stock' : ''}';
       return Container(
         width: cellW,
         height: rowH,
         decoration: box.copyWith(
-          color: f.hasFocus
+          color: on
               ? c.card
               : so && has
-              ? c.warnSoft
-              : has
-              ? c.sunk
-              : Colors.transparent,
+                  ? c.warnSoft
+                  : has
+                      ? c.sunk
+                      : Colors.transparent,
         ),
-        foregroundDecoration: f.hasFocus ? BoxDecoration(border: Border.all(color: c.ink, width: 2)) : null,
+        foregroundDecoration: on ? BoxDecoration(border: Border.all(color: c.ink, width: 2)) : null,
         child: Stack(
           children: [
-            if (so && !has && !f.hasFocus) Positioned.fill(child: CustomPaint(painter: Hatch(c.warnSoft, gap: 9, width: 6))),
+            if (so && !has && !on) Positioned.fill(child: CustomPaint(painter: Hatch(c.warnSoft, gap: 9, width: 6))),
             if (cs.low)
               Positioned(
                 top: 4.5,
@@ -206,39 +288,18 @@ class _PowerGridViewState extends State<PowerGridView> {
                   decoration: BoxDecoration(color: c.warn, shape: BoxShape.circle),
                 ),
               ),
-            Semantics(
-              label:
-                  '${r.label} ${fmt(col)}${so
-                      ? ', sold out: typing here pre-orders it'
-                      : cs.low
-                      ? ', low stock'
-                      : ''}',
-              child: TextField(
-                controller: _c(k),
-                focusNode: f,
-                keyboardType: TextInputType.numberWithOptions(decimal: widget.decimals),
-                textInputAction: last ? TextInputAction.done : TextInputAction.next,
-                inputFormatters: widget.decimals
-                    ? [FilteringTextInputFormatter.allow(RegExp(r'^\d*[.,]?\d?')), LengthLimitingTextInputFormatter(5)]
-                    : [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(4)],
-                textAlign: TextAlign.center,
-                style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: so ? c.warn : c.ink, fontFeatures: kTabular),
-                cursorWidth: 1.5,
-                decoration: InputDecoration(
-                  border: InputBorder.none,
-                  isCollapsed: true,
-                  contentPadding: const EdgeInsets.symmetric(vertical: 8),
-                  hintText: '·',
-                  hintStyle: TextStyle(color: c.mute, fontWeight: FontWeight.w400),
-                ),
-                onChanged: (v) => widget.onType(k, double.tryParse(v.replaceAll(',', '.')) ?? 0),
-                onSubmitted: (_) {
-                  if (!last) {
-                    _f(openKeys[idx + 1]).requestFocus();
-                  } else {
-                    f.unfocus();
-                  }
-                },
+            Positioned.fill(
+              child: Semantics(
+                label: label,
+                child: on
+                    ? null // the text field lies over this box
+                    : GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onTap: () => _edit(k),
+                        child: Center(
+                          child: Text(has ? text : '·', maxLines: 1, style: has ? numStyle.copyWith(color: so ? c.warn : c.ink) : hintStyle),
+                        ),
+                      ),
               ),
             ),
           ],
@@ -246,6 +307,63 @@ class _PowerGridViewState extends State<PowerGridView> {
       );
     }
 
+    Widget field(String k) => Center(
+          child: TextField(
+            key: _fieldKey,
+            controller: _ctl,
+            focusNode: _fn,
+            keyboardType: TextInputType.numberWithOptions(decimal: widget.decimals),
+            textInputAction: _nextOf(k) == null ? TextInputAction.done : TextInputAction.next,
+            inputFormatters: widget.decimals
+                ? [FilteringTextInputFormatter.allow(RegExp(r'^\d*[.,]?\d?')), LengthLimitingTextInputFormatter(5)]
+                : [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(4)],
+            textAlign: TextAlign.center,
+            style: numStyle.copyWith(color: s.stock.cellStock(widget.p, widget.li, k).state == 'zero' ? c.warn : c.ink),
+            cursorWidth: 1.5,
+            decoration: InputDecoration(border: InputBorder.none, isCollapsed: true, hintText: '·', hintStyle: hintStyle),
+            onChanged: (_) => widget.onType(k, _typed),
+            // Next moves on without giving up the focus, so the keyboard does not close and open again
+            onEditingComplete: _next,
+          ),
+        );
+
+    if (!identical(_headFor, c)) {
+      _headFor = c;
+      _headRow = _firstCol = null;
+    }
+    _headRow ??= Row(
+      children: [
+        for (final col in gr.cols)
+          Container(
+            width: cellW,
+            height: headH,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: c.card2,
+              border: Border(bottom: border),
+            ),
+            child: Text(fmt(col), style: headStyle),
+          ),
+      ],
+    );
+    _firstCol ??= Column(
+      children: [
+        for (final r in gr.rows)
+          Container(
+            width: firstW,
+            height: rowH,
+            padding: const EdgeInsets.symmetric(horizontal: 6),
+            alignment: Alignment.centerLeft,
+            decoration: BoxDecoration(
+              color: c.card2,
+              border: Border(bottom: border, right: border),
+            ),
+            child: Text(r.label, maxLines: 1, softWrap: false, style: labelStyle),
+          ),
+      ],
+    );
+
+    final at = _active == null ? null : _placeOf(_active!);
     return Container(
       height: height,
       decoration: BoxDecoration(color: c.card, borderRadius: BorderRadius.circular(14), boxShadow: c.e1),
@@ -272,21 +390,7 @@ class _PowerGridViewState extends State<PowerGridView> {
                     controller: _hHead,
                     scrollDirection: Axis.horizontal,
                     physics: const NeverScrollableScrollPhysics(),
-                    child: Row(
-                      children: [
-                        for (final col in gr.cols)
-                          Container(
-                            width: cellW,
-                            height: headH,
-                            alignment: Alignment.center,
-                            decoration: BoxDecoration(
-                              color: c.card2,
-                              border: Border(bottom: border),
-                            ),
-                            child: Text(fmt(col), style: headStyle),
-                          ),
-                      ],
-                    ),
+                    child: _headRow,
                   ),
                 ),
               ],
@@ -300,40 +404,61 @@ class _PowerGridViewState extends State<PowerGridView> {
                   child: SingleChildScrollView(
                     controller: _vCol,
                     physics: const NeverScrollableScrollPhysics(),
-                    child: Column(
-                      children: [
-                        for (final r in gr.rows)
-                          Container(
-                            width: firstW,
-                            height: rowH,
-                            padding: const EdgeInsets.symmetric(horizontal: 6),
-                            alignment: Alignment.centerLeft,
-                            decoration: BoxDecoration(
-                              color: c.card2,
-                              border: Border(bottom: border, right: border),
-                            ),
-                            child: Text(r.label, maxLines: 1, softWrap: false, style: labelStyle),
-                          ),
-                      ],
-                    ),
+                    child: _firstCol,
                   ),
                 ),
                 Expanded(
-                  child: Scrollbar(
-                    controller: _v,
-                    child: SingleChildScrollView(
-                      controller: _v,
-                      child: SingleChildScrollView(
-                        controller: _h,
-                        scrollDirection: Axis.horizontal,
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            for (final r in gr.rows) Row(children: [for (final col in gr.cols) cell(gridKey(r, col), r, col)]),
-                          ],
+                  child: LayoutBuilder(
+                    builder: (context, box) {
+                      if (_view == Size.zero) {
+                        _view = box.biggest;
+                        _setWindow();
+                      } else if (_view != box.biggest) {
+                        _view = box.biggest;
+                        WidgetsBinding.instance.addPostFrameCallback((_) {
+                          if (mounted) _setWindow();
+                        });
+                      }
+                      return Scrollbar(
+                        controller: _v,
+                        child: SingleChildScrollView(
+                          controller: _v,
+                          child: SingleChildScrollView(
+                            controller: _h,
+                            scrollDirection: Axis.horizontal,
+                            child: SizedBox(
+                              width: gr.cols.length * cellW,
+                              height: gr.rows.length * rowH,
+                              child: ValueListenableBuilder(
+                                valueListenable: _window,
+                                builder: (context, w, _) => Stack(
+                                  children: [
+                                    for (var i = w.r0; i < w.r1 && i < gr.rows.length; i++)
+                                      for (var j = w.c0; j < w.c1 && j < gr.cols.length; j++)
+                                        Positioned(
+                                          key: ValueKey((i, j)),
+                                          left: j * cellW,
+                                          top: i * rowH,
+                                          child: cell(gr.rows[i], gr.cols[j]),
+                                        ),
+                                    // built even when its box is scrolled away, so the keyboard stays open
+                                    if (_active != null && at != null)
+                                      Positioned(
+                                        key: const ValueKey('field'),
+                                        left: at.$2 * cellW,
+                                        top: at.$1 * rowH,
+                                        width: cellW,
+                                        height: rowH,
+                                        child: field(_active!),
+                                      ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
                         ),
-                      ),
-                    ),
+                      );
+                    },
                   ),
                 ),
               ],
@@ -374,18 +499,18 @@ class GridLegend extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = context.c;
     Widget key(Widget sw, String t) => Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        sw,
-        const SizedBox(width: 6),
-        Text(t, style: TextStyle(fontSize: 11.5, color: c.ink2)),
-      ],
-    );
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            sw,
+            const SizedBox(width: 6),
+            Text(t, style: TextStyle(fontSize: 11.5, color: c.ink2)),
+          ],
+        );
     BoxDecoration sq(Color bg) => BoxDecoration(
-      color: bg,
-      borderRadius: BorderRadius.circular(3),
-      border: Border.all(color: c.line),
-    );
+          color: bg,
+          borderRadius: BorderRadius.circular(3),
+          border: Border.all(color: c.line),
+        );
     return Padding(
       padding: const EdgeInsets.fromLTRB(2, 8, 2, 0),
       child: Wrap(

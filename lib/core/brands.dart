@@ -236,6 +236,8 @@ const hindi = <String, String>{
   'Posters and videos': 'पोस्टर और वीडियो',
   'See all': 'सभी देखें',
   'Good morning': 'सुप्रभात',
+  'Good afternoon': 'नमस्ते',
+  'Good evening': 'शुभ संध्या',
   'See every power,\norder in a minute': 'हर पावर देखें,\nएक मिनट में ऑर्डर करें',
   'How would you like to order?': 'आप कैसे ऑर्डर करना चाहेंगे?',
   'Parcel order\n(small quantity)': 'पार्सल ऑर्डर\n(कम मात्रा)',

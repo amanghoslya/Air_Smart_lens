@@ -1,5 +1,3 @@
- 
-import 'dart:developer';
 import 'dart:ui' show PointerDeviceKind;
 
 import 'package:flutter/material.dart';
@@ -20,9 +18,7 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]);
   await Hive.initFlutter();
-  final box = await Hive.openBox('userdata');
-  final token = box.get('token')?.toString();
-  log('Token saved successfully in Hive: $token');
+  await Hive.openBox('userdata');
   final sound = SoundService();
   await sound.init();
   final store = await PrefsStore.open();
@@ -32,7 +28,7 @@ Future<void> main() async {
   await state.init();
   reminders.onOpenCart = state.openCartFromReminder;
   await reminders.init();
-  runApp(ProviderScope(child: AirSmartLensApp(state: state, reminders: reminders)));
+  runApp(AirSmartLensApp(state: state, reminders: reminders)); // its build has the app's one ProviderScope
 }
 
 class AirSmartLensApp extends StatefulWidget {

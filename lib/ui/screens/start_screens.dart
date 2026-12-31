@@ -34,6 +34,18 @@ export 'package:air_smart_lens/Screens/Login_Screen/login_screen.dart' show logi
 
 // ---------------------------------------------------------------- home
 
+/// Good morning / afternoon / evening by the phone's clock, with the shop's name from the profile once it has loaded.
+String _greeting(AppState s) {
+  final h = DateTime.now().hour;
+  final hello = s.tr(h < 12
+      ? 'Good morning'
+      : h < 17
+          ? 'Good afternoon'
+          : 'Good evening');
+  final name = s.apiCustomer?.name ?? (s.signedIn ? '' : s.cust.name);
+  return name.isEmpty ? hello : '$hello, $name';
+}
+
 ScreenView homeScreen(BuildContext context, AppState s) {
   final c = context.c;
   Widget quick(IconDef icon, String label, VoidCallback onTap) => Expanded(
@@ -109,7 +121,7 @@ ScreenView homeScreen(BuildContext context, AppState s) {
       ),
     ),
     const SizedBox(height: 8),
-    Text('${s.tr('Good morning')}, ${s.cust.name}', style: AppText.small(c)),
+    Text(_greeting(s), style: AppText.small(c)),
     Display(s.tr('See every power,\norder in a minute')),
     Bleed(child: ApiHeroCarousel(s: s)),
     // 6 Nov: Order by (five ways to start), then Shop by brand, which moves along by itself
@@ -236,6 +248,7 @@ class _PosterTile extends StatelessWidget {
       child: Container(
         height: cardHeight,
         width: width,
+        // margin: EdgeInsets.only(left: 20),
         decoration: BoxDecoration(
           color: c.sunk,
           borderRadius: BorderRadius.circular(14),
@@ -1241,9 +1254,10 @@ class _ApiParcelLensTypeCardsState extends ConsumerState<ApiParcelLensTypeCards>
   void _onScroll() {
     final pos = _scrollPosition;
     if (pos == null) return;
-    if (pos.pixels >= pos.maxScrollExtent - 150) {
-      ref.read(catalogProvider.notifier).loadMoreCatalogData();
-    }
+    // This screen shows only the lens types, all of which come with the first page: no more pages are loaded here.
+    // if (pos.pixels >= pos.maxScrollExtent - 150) {
+    //   ref.read(catalogProvider.notifier).loadMoreCatalogData();
+    // }
   }
 
   static const Map<String, ({String image, String sub, String type})> _staticMeta = {
@@ -1282,7 +1296,7 @@ class _ApiParcelLensTypeCardsState extends ConsumerState<ApiParcelLensTypeCards>
         PhotoCard(
           title: x.$3,
           sub: x.$4,
-          count: '${s.catalog.where((p) => p.ptype == x.$1).length} products',
+          count: '', // the count is the server's; not known when the catalog could not be loaded
           image: x.$2,
           onTap: () => s.chooseLens(x.$1),
         ),
@@ -1324,8 +1338,8 @@ class _ApiParcelLensTypeCardsState extends ConsumerState<ApiParcelLensTypeCards>
               type: typeKey,
             );
 
-        final count = item.count ?? s.catalog.where((p) => p.ptype == typeKey).length;
-        final countText = '$count product${count == 1 ? '' : 's'}';
+        final count = item.count;
+        final countText = count == null ? '' : '$count product${count == 1 ? '' : 's'}';
 
         cardWidgets.add(
           PhotoCard(
@@ -1343,9 +1357,9 @@ class _ApiParcelLensTypeCardsState extends ConsumerState<ApiParcelLensTypeCards>
 
     return NotificationListener<ScrollNotification>(
       onNotification: (notification) {
-        if (notification.metrics.pixels >= notification.metrics.maxScrollExtent - 150) {
-          ref.read(catalogProvider.notifier).loadMoreCatalogData();
-        }
+        // if (notification.metrics.pixels >= notification.metrics.maxScrollExtent - 150) {
+        //   ref.read(catalogProvider.notifier).loadMoreCatalogData();
+        // }
         return false;
       },
       child: Column(

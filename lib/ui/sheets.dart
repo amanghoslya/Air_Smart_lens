@@ -2,7 +2,9 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../Screens/Home_Screen/Provider/cartSyncProvider.dart';
 import '../core/format.dart';
 import '../core/models.dart';
 import '../core/quantity.dart';
@@ -60,21 +62,21 @@ Future<T?> showAppSheet<T>(BuildContext context, WidgetBuilder builder) {
 }
 
 Widget sheetTitle(BuildContext context, String t) => Padding(
-  padding: const EdgeInsets.only(bottom: 4),
-  child: Text(
-    t,
-    style: TextStyle(fontFamily: kSerif, fontWeight: FontWeight.w600, fontSize: 24, color: context.c.ink),
-  ),
-);
+      padding: const EdgeInsets.only(bottom: 4),
+      child: Text(
+        t,
+        style: TextStyle(fontFamily: kSerif, fontWeight: FontWeight.w600, fontSize: 24, color: context.c.ink),
+      ),
+    );
 
 Widget sheetFoot(List<Widget> buttons) => Padding(
-  padding: const EdgeInsets.only(top: 16),
-  child: Row(
-    children: [
-      for (var i = 0; i < buttons.length; i++) ...[if (i > 0) const SizedBox(width: 10), buttons[i]],
-    ],
-  ),
-);
+      padding: const EdgeInsets.only(top: 16),
+      child: Row(
+        children: [
+          for (var i = 0; i < buttons.length; i++) ...[if (i > 0) const SizedBox(width: 10), buttons[i]],
+        ],
+      ),
+    );
 
 // ---------------------------------------------------------------- Type
 
@@ -101,8 +103,8 @@ class _TypeSheetState extends State<_TypeSheet> {
       c: t.field(c) > 0
           ? 1
           : t.field(c) < 0
-          ? -1
-          : widget.s.pickSign.round(),
+              ? -1
+              : widget.s.pickSign.round(),
   };
   late final Map<String, TextEditingController> ctl = {
     for (final c in cols) c: TextEditingController(text: c == 'axis' ? '${t.axis}' : t.field(c).abs().toStringAsFixed(2)),
@@ -177,31 +179,31 @@ class _TypeSheetState extends State<_TypeSheet> {
     final c = context.c;
     final lab = {'sph': 'Sphere (SPH)', 'cyl': 'Cylinder (CYL)', 'axis': _axisLab, 'add': 'Addition (ADD)'};
     Widget signBtn(String f, int v) => Semantics(
-      button: true,
-      label: v < 0 ? 'Minus' : 'Plus',
-      selected: sg[f] == v,
-      child: GestureDetector(
-        onTap: () {
-          setState(() => sg[f] = v);
-          fn[f]!.requestFocus();
-        },
-        child: Container(
-          width: 40,
-          height: 44,
-          decoration: BoxDecoration(
-            color: sg[f] == v ? c.navy : c.card2,
-            border: Border.all(color: sg[f] == v ? c.navy : c.line),
-            borderRadius: BorderRadius.circular(12),
+          button: true,
+          label: v < 0 ? 'Minus' : 'Plus',
+          selected: sg[f] == v,
+          child: GestureDetector(
+            onTap: () {
+              setState(() => sg[f] = v);
+              fn[f]!.requestFocus();
+            },
+            child: Container(
+              width: 40,
+              height: 44,
+              decoration: BoxDecoration(
+                color: sg[f] == v ? c.navy : c.card2,
+                border: Border.all(color: sg[f] == v ? c.navy : c.line),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              alignment: Alignment.center,
+              child: Icon(
+                v < 0 ? Icons.remove : Icons.add,
+                size: 20,
+                color: sg[f] == v ? c.onNavy : c.ink2,
+              ),
+            ),
           ),
-          alignment: Alignment.center,
-          child: Icon(
-            v < 0 ? Icons.remove : Icons.add,
-            size: 20,
-            color: sg[f] == v ? c.onNavy : c.ink2,
-          ),
-        ),
-      ),
-    );
+        );
     Widget row(String f) {
       final signed = f == 'sph' || f == 'cyl';
       return Row(
@@ -300,15 +302,15 @@ class _QtySheetState extends State<_QtySheet> {
   late final String k = widget.s.product(line.pid!).ptype != LensType.prog
       ? 'H'
       : (line.qR != 0 && line.qL != 0
-            ? 'P'
-            : line.qR != 0
-            ? 'R'
-            : 'L');
+          ? 'P'
+          : line.qR != 0
+              ? 'R'
+              : 'L');
   late double n = k == 'R'
       ? line.qR
       : k == 'L'
-      ? line.qL
-      : line.qty;
+          ? line.qL
+          : line.qty;
 
   @override
   Widget build(BuildContext context) {
@@ -327,8 +329,10 @@ class _QtySheetState extends State<_QtySheet> {
           Btn(
             'Save',
             onTap: () {
+              final container = ProviderScope.containerOf(context, listen: false);
               Navigator.of(context).pop();
-              s.setLineQty(widget.i, k, n);
+              // the new quantity goes to the server's cart too: checkout orders what the server has
+              changeCartLine(container, s, line, (x) => AppState.applyLineQty(x, k, n), done: 'Quantity changed');
             },
           ),
         ]),
@@ -389,11 +393,12 @@ Future<bool?> showConfirmDialog(
   required IconData icon,
   required String title,
   required String message,
-  Color accent = const Color(0xFFEF4444),
+  Color? accent,
   String noLabel = 'No',
   String yesLabel = 'Yes',
 }) {
   final c = context.c;
+  final tone = accent ?? c.bad; // the app's own red, for what cannot be undone
   return showDialog<bool>(
     context: context,
     barrierDismissible: true,
@@ -413,11 +418,11 @@ Future<bool?> showConfirmDialog(
               width: 56,
               height: 56,
               decoration: BoxDecoration(
-                color: accent.withValues(alpha: 0.12),
+                color: accent == null ? c.badSoft : c.sunk,
                 shape: BoxShape.circle,
               ),
               alignment: Alignment.center,
-              child: Icon(icon, color: accent, size: 28),
+              child: Icon(icon, color: tone, size: 28),
             ),
             const SizedBox(height: 18),
             Text(
@@ -436,7 +441,7 @@ Future<bool?> showConfirmDialog(
               textAlign: TextAlign.center,
               style: TextStyle(
                 fontSize: 14.5,
-                color: c.mute,
+                color: c.ink2,
                 height: 1.4,
               ),
             ),
@@ -470,7 +475,7 @@ Future<bool?> showConfirmDialog(
                     onPressed: () => Navigator.pop(dialogContext, true),
                     style: ElevatedButton.styleFrom(
                       padding: const EdgeInsets.symmetric(vertical: 13),
-                      backgroundColor: accent,
+                      backgroundColor: tone,
                       elevation: 0,
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(12),
@@ -478,8 +483,8 @@ Future<bool?> showConfirmDialog(
                     ),
                     child: Text(
                       yesLabel,
-                      style: const TextStyle(
-                        color: Colors.white,
+                      style: TextStyle(
+                        color: c.onNavy,
                         fontSize: 15,
                         fontWeight: FontWeight.w600,
                       ),
@@ -497,9 +502,11 @@ Future<bool?> showConfirmDialog(
 
 /// Confirmation popup dialog for signing out.
 Future<bool?> showSignOutDialog(BuildContext context, AppState s) async {
+  final c = context.c;
   final ok = await showConfirmDialog(
     context,
     icon: Icons.logout_rounded,
+    accent: c.navy, // the colour of the app's main buttons, light and dark
     title: s.tr('Sign out'),
     message: 'Are you sure you want to sign out?',
   );

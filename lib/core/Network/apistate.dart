@@ -1,6 +1,7 @@
 import 'package:air_smart_lens/core/Data/BodyModel/GenrateLensQrCodeBodyModel.dart';
 import 'package:air_smart_lens/core/Data/responseModel/QrCodeResModel.dart';
 import 'package:air_smart_lens/core/Data/BodyModel/ProfileUpdateBodyModel.dart';
+import 'package:air_smart_lens/core/Data/BodyModel/RxRequestBodyModel.dart';
 import 'package:air_smart_lens/core/Data/BodyModel/SearchPowerBodyModel.dart';
 import 'package:air_smart_lens/core/Data/BodyModel/AddToCartBodyModel.dart';
 import 'package:air_smart_lens/core/Data/BodyModel/RemoveFromCartBodyModel.dart';
@@ -23,6 +24,8 @@ import 'package:air_smart_lens/core/Data/responseModel/NotificationsResModel.dar
 import 'package:air_smart_lens/core/Data/responseModel/OrderCancelledResModel.dart';
 import 'package:air_smart_lens/core/Data/responseModel/OrderDetailsResModel.dart';
 import 'package:air_smart_lens/core/Data/responseModel/OrderListResModel.dart';
+import 'package:air_smart_lens/core/Data/responseModel/RxOrderResModel.dart';
+import 'package:air_smart_lens/core/Data/responseModel/RxRequestResModel.dart';
 import 'package:air_smart_lens/core/Data/responseModel/ProfileUpdateResModel.dart';
 import 'package:air_smart_lens/core/Data/responseModel/TransactionsResModel.dart';
 import 'package:air_smart_lens/core/Data/responseModel/SearchPowerResModel.dart';
@@ -30,6 +33,7 @@ import 'package:air_smart_lens/core/Data/responseModel/AddToCartResModel.dart';
 import 'package:air_smart_lens/core/Data/responseModel/AddToCartListResModel.dart';
 import 'package:air_smart_lens/core/Data/responseModel/RemoveFromCartResModel.dart';
 import 'package:air_smart_lens/core/Data/responseModel/SaveForLaterResModel.dart';
+import 'package:air_smart_lens/core/Data/responseModel/CheckoutOptionsResModel.dart';
 import 'package:air_smart_lens/core/Data/responseModel/CheckoutResModel.dart';
 import 'package:air_smart_lens/core/Data/responseModel/WishlistUpdateResModel.dart';
 import 'package:air_smart_lens/core/Data/responseModel/StockDecisionResModel.dart';
@@ -109,12 +113,21 @@ abstract class ApiState {
   @POST('/customer/order/checkout')
   Future<CheckoutResModel> checkout(@Body() CheckoutBodyModel body);
 
+  @GET('/customer/order/checkout-options')
+  Future<CheckoutOptionsResModel> checkoutOptions();
+
   @GET('/customer/orders')
   Future<OrderListResModel> orderList(
     @Query('page') int page,
     @Query('limit') int limit,
     @Query('status') String status,
   );
+
+  @GET('/customer/rx-orders')
+  Future<RxOrderResModel> rxOrders();
+
+  @POST('/customer/rx-requests')
+  Future<RxRequestResModel> createRxRequest(@Body() RxRequestBodyModel body);
 
   @GET("/customer/order/{id}")
   Future<OrderDetailsResModel> orderDetails(@Path("id") String id);
