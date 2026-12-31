@@ -1,5 +1,6 @@
 import 'package:dio/dio.dart';
 import 'package:air_smart_lens/core/AuthService/AuthService.dart';
+import 'package:air_smart_lens/core/Data/BodyModel/CheckoutBodyModel.dart';
 
 class CheckoutException implements Exception {
   final String message;
@@ -19,8 +20,25 @@ String checkoutErrorText(Object e) {
 /// POST /customer/order/checkout for one order ('parcel' or 'bulk'). Returns the new order's
 /// number, or null when the server sent none. Throws [CheckoutException] on `error: true` or
 /// when the server placed no order (e.g. everything moved to `saved_for_later`).
-Future<String?> postCheckout(AuthService service, {required String orderType}) async {
-  final res = await service.checkoutOrder(orderType: orderType);
+Future<String?> postCheckout(
+  AuthService service, {
+  required String orderType,
+  String deliveryPartner = '',
+  String? courierMode,
+  String? address,
+  CheckoutShipAddress? ship,
+  String? customerRef,
+  String? note,
+}) async {
+  final res = await service.checkoutOrder(
+    orderType: orderType,
+    deliveryPartner: deliveryPartner,
+    courierMode: courierMode,
+    address: address,
+    ship: ship,
+    customerRef: customerRef,
+    note: note,
+  );
   if (res.error == true) {
     final m = res.message?.trim() ?? '';
     throw CheckoutException(m.isNotEmpty ? m : 'Could not place the order.');

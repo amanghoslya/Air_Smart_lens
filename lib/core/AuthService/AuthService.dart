@@ -17,6 +17,7 @@ import 'package:air_smart_lens/core/Data/BodyModel/SubCustomerUpdateBodyModel.da
 import 'package:air_smart_lens/core/Data/responseModel/SubCustomerSaveResModel.dart';
 import 'package:air_smart_lens/core/Data/responseModel/SubCustomersResModel.dart';
 import 'package:air_smart_lens/core/Data/responseModel/WishlistUpdateResModel.dart';
+import 'package:air_smart_lens/core/Data/responseModel/CheckoutOptionsResModel.dart';
 import 'package:air_smart_lens/core/Data/responseModel/CheckoutResModel.dart';
 import 'package:air_smart_lens/core/Data/BodyModel/catalogBodyModel.dart';
 import 'package:air_smart_lens/core/Data/responseModel/SearchPowerResModel.dart' show SearchPowerResModel;
@@ -515,14 +516,25 @@ class AuthService {
     required String orderType,
     String paymentMode = 'Credit',
     bool isUrgentDelivery = false,
-    String deliveryPartner = 'Blue Dart',
+    String deliveryPartner = '',
+    String? courierMode,
+    String? address,
+    CheckoutShipAddress? ship,
+    String? customerRef,
+    String? note,
   }) {
     return api.checkout(
       CheckoutBodyModel(
         orderType: orderType,
         paymentMode: paymentMode,
         isUrgentDelivery: isUrgentDelivery,
+        isUrgent: isUrgentDelivery,
         deliveryPartner: deliveryPartner,
+        courierMode: courierMode,
+        address: address,
+        ship: ship,
+        customerRef: customerRef,
+        note: note,
       ),
     );
   }
@@ -627,6 +639,14 @@ class AuthService {
   Future<RxRequestResModel> createRxRequestData(RxRequestBodyModel body) async {
     try {
       return await api.createRxRequest(body);
+    } catch (e) {
+      rethrow;
+    }
+  }
+
+  Future<CheckoutOptionsResModel> checkoutOptionsData() async {
+    try {
+      return await api.checkoutOptions();
     } catch (e) {
       rethrow;
     }

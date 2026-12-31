@@ -20,7 +20,14 @@ String fmt(num v) =>
 String rg(String? s) => (s ?? '').replaceAll('-', minus);
 
 /// Indian rupees with Indian digit grouping: ₹2,47,968.
-String money(num n) => '₹${indianGroup(jsRound(n))}';
+String money(num n) {
+  final rounded = (n * 100).round() / 100;
+  if (rounded == rounded.truncateToDouble()) {
+    return '₹${indianGroup(rounded.toInt())}';
+  }
+  final parts = rounded.toStringAsFixed(2).split('.');
+  return '₹${indianGroup(int.parse(parts[0]))}.${parts[1]}';
+}
 
 String indianGroup(int n) {
   final neg = n < 0;

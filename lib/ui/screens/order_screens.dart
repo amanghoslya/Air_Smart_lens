@@ -4,11 +4,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../Screens/Home_Screen/Provider/OrderListProvider.dart';
 import '../../Screens/Home_Screen/Provider/RxOrderProvider.dart';
 import '../../Screens/Home_Screen/Provider/cartListProvider.dart';
+import '../../Screens/Home_Screen/Provider/checkoutOptionsProvider.dart';
 import '../../Screens/Home_Screen/Provider/checkoutProvider.dart';
 import '../../Screens/Home_Screen/Provider/deleteSavedProvider.dart';
 import '../../Screens/Home_Screen/Provider/getSaveLetterProvider.dart';
 import '../../Screens/Home_Screen/Provider/moveToCartProvider.dart';
 import '../../core/AuthService/AuthServiceProvider.dart';
+import '../../core/Data/BodyModel/CheckoutBodyModel.dart';
 import '../../core/Data/responseModel/AddToCartListResModel.dart' as cart_api;
 import '../../core/Data/responseModel/OrderListResModel.dart' hide Data;
 import '../../core/Data/responseModel/RxOrderResModel.dart' as rx_res;
@@ -20,6 +22,7 @@ import '../../core/format.dart';
 import '../../core/js_compat.dart';
 import '../../core/models.dart';
 import '../../core/quantity.dart';
+import '../../services/get_profile_provider.dart';
 import '../../state/app_scope.dart';
 import '../../state/app_state.dart';
 import '../art.dart';
@@ -979,6 +982,420 @@ class _CartApiItemsSectionState extends ConsumerState<_CartApiItemsSection> {
   }
 }
 
+class _CheckoutSelection {
+  static bool useNewAddress = false;
+  static String shipName = '';
+  static String shipPhone = '';
+  static String shipAddress = '';
+  static String shipCity = '';
+  static String shipState = '';
+  static String shipPincode = '';
+  static String courier = '';
+  static String courierMode = '';
+
+  static void reset() {
+    useNewAddress = false;
+    shipName = '';
+    shipPhone = '';
+    shipAddress = '';
+    shipCity = '';
+    shipState = '';
+    shipPincode = '';
+    courier = '';
+    courierMode = '';
+  }
+}
+
+class _CheckoutDeliverySection extends ConsumerStatefulWidget {
+  final bool stock;
+  const _CheckoutDeliverySection({required this.stock});
+
+  @override
+  ConsumerState<_CheckoutDeliverySection> createState() => _CheckoutDeliverySectionState();
+}
+
+class _CheckoutDeliverySectionState extends ConsumerState<_CheckoutDeliverySection> {
+  bool _useNewAddress = false;
+  final _nameCtrl = TextEditingController();
+  final _phoneCtrl = TextEditingController();
+  final _streetCtrl = TextEditingController();
+  final _cityCtrl = TextEditingController();
+  final _stateCtrl = TextEditingController();
+  final _pinCtrl = TextEditingController();
+
+  @override
+  void dispose() {
+    _nameCtrl.dispose();
+    _phoneCtrl.dispose();
+    _streetCtrl.dispose();
+    _cityCtrl.dispose();
+    _stateCtrl.dispose();
+    _pinCtrl.dispose();
+    super.dispose();
+  }
+
+  Widget _field(
+    AppColors c,
+    String label,
+    String hint,
+    TextEditingController ctrl, {
+    TextInputType? type,
+    int? maxLen,
+    ValueChanged<String>? onChanged,
+  }) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(label, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w500, color: c.ink2)),
+        const SizedBox(height: 6),
+        TextField(
+          controller: ctrl,
+          keyboardType: type,
+          maxLength: maxLen,
+          onChanged: onChanged,
+          style: TextStyle(fontSize: 13.5, color: c.ink),
+          decoration: InputDecoration(
+            counterText: '',
+            hintText: hint,
+            hintStyle: TextStyle(fontSize: 13, color: c.mute),
+            filled: true,
+            fillColor: c.card,
+            contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
+            enabledBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(10),
+              borderSide: BorderSide(color: c.line),
+            ),
+            focusedBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(10),
+              borderSide: BorderSide(color: c.ink, width: 1.2),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.c;
+    final optsAsync = ref.watch(checkoutOptionsProvider);
+    final reg = optsAsync.valueOrNull?.data?.registeredAddress;
+    final isLoading = optsAsync.isLoading;
+    final shopName = (reg?.name?.trim().isNotEmpty == true) ? reg!.name!.trim() : '';
+    final fullAddress = (reg?.text?.trim().isNotEmpty == true)
+        ? reg!.text!.trim()
+        : [
+            reg?.address?.trim(),
+            reg?.city?.trim(),
+            reg?.state?.trim(),
+            reg?.pincode?.trim(),
+          ].where((x) => x != null && x.isNotEmpty).join(', ');
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        GestureDetector(
+          onTap: () => setState(() {
+            _useNewAddress = false;
+            _CheckoutSelection.useNewAddress = false;
+          }),
+          child: RadioCard(
+            on: !_useNewAddress,
+            trailing: Pill(widget.stock ? 'Bulk order' : 'Parcel order'),
+            child: isLoading && shopName.isEmpty
+                ? Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const SizedBox(
+                        width: 14,
+                        height: 14,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      ),
+                      const SizedBox(width: 8),
+                      Text(
+                        'Loading address...',
+                        style: TextStyle(fontSize: 12.5, color: c.ink2),
+                      ),
+                    ],
+                  )
+                : Text.rich(
+                    TextSpan(
+                      children: [
+                        if (shopName.isNotEmpty)
+                          TextSpan(
+                            text: '$shopName\n',
+                            style: TextStyle(fontWeight: FontWeight.w600, color: c.ink),
+                          ),
+                        TextSpan(
+                          text: fullAddress.isNotEmpty ? fullAddress : 'By courier, from Vishal Optical Co.',
+                          style: TextStyle(fontSize: 12, color: c.ink2),
+                        ),
+                      ],
+                    ),
+                  ),
+          ),
+        ),
+        const SizedBox(height: 10),
+        GestureDetector(
+          onTap: () => setState(() {
+            _useNewAddress = true;
+            _CheckoutSelection.useNewAddress = true;
+          }),
+          child: RadioCard(
+            on: _useNewAddress,
+            trailing: const Pill('Dispatch to'),
+            child: Text.rich(
+              TextSpan(
+                children: [
+                  TextSpan(
+                    text: 'New address (this order only)\n',
+                    style: TextStyle(fontWeight: FontWeight.w600, color: c.ink),
+                  ),
+                  TextSpan(
+                    text: 'Enter a different recipient or shop dispatch address for this order.',
+                    style: TextStyle(fontSize: 12, color: c.ink2),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+        if (_useNewAddress) ...[
+          Padding(
+            padding: const EdgeInsets.only(top: 10, bottom: 10),
+            child: Text.rich(
+              TextSpan(
+                children: [
+                  const TextSpan(text: 'The invoice keeps your registered shop name and GSTIN. A new address is printed under '),
+                  TextSpan(text: 'Dispatch to', style: TextStyle(fontWeight: FontWeight.w700, color: c.ink)),
+                  const TextSpan(text: '.'),
+                ],
+              ),
+              style: TextStyle(fontSize: 12, color: c.ink2),
+            ),
+          ),
+          CardBox(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: _field(
+                        c,
+                        'Recipient / Shop name *',
+                        'e.g. Ravi Opticals',
+                        _nameCtrl,
+                        onChanged: (v) => _CheckoutSelection.shipName = v.trim(),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: _field(
+                        c,
+                        'Phone *',
+                        '10-digit mobile number',
+                        _phoneCtrl,
+                        type: TextInputType.phone,
+                        maxLen: 10,
+                        onChanged: (v) => _CheckoutSelection.shipPhone = v.trim(),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                _field(
+                  c,
+                  'Street address *',
+                  'e.g. 22 MI Road',
+                  _streetCtrl,
+                  onChanged: (v) => _CheckoutSelection.shipAddress = v.trim(),
+                ),
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    Expanded(
+                      child: _field(
+                        c,
+                        'City *',
+                        'e.g. Jaipur',
+                        _cityCtrl,
+                        onChanged: (v) => _CheckoutSelection.shipCity = v.trim(),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: _field(
+                        c,
+                        'State *',
+                        'e.g. Rajasthan',
+                        _stateCtrl,
+                        onChanged: (v) => _CheckoutSelection.shipState = v.trim(),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                _field(
+                  c,
+                  '6-digit PIN code *',
+                  'e.g. 302001',
+                  _pinCtrl,
+                  type: TextInputType.number,
+                  maxLen: 6,
+                  onChanged: (v) => _CheckoutSelection.shipPincode = v.trim(),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+class _CheckoutCourierSection extends ConsumerStatefulWidget {
+  const _CheckoutCourierSection();
+
+  @override
+  ConsumerState<_CheckoutCourierSection> createState() => _CheckoutCourierSectionState();
+}
+
+class _CheckoutCourierSectionState extends ConsumerState<_CheckoutCourierSection> {
+  String? _selectedCourier;
+  String? _selectedMode;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.c;
+    final optsAsync = ref.watch(checkoutOptionsProvider);
+
+    return optsAsync.when(
+      loading: () => const CardBox(
+        child: Padding(
+          padding: EdgeInsets.symmetric(vertical: 16),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)),
+              SizedBox(width: 10),
+              Text('Loading courier options...'),
+            ],
+          ),
+        ),
+      ),
+      error: (e, _) => CardBox(
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 8),
+          child: Row(
+            children: [
+              Expanded(child: Text('Could not load couriers', style: TextStyle(fontSize: 12.5, color: c.ink2))),
+              SBtn('Retry', onTap: () => ref.invalidate(checkoutOptionsProvider)),
+            ],
+          ),
+        ),
+      ),
+      data: (res) {
+        final courier = res.data?.courier;
+        final list = courier?.list ?? const <String>[];
+        final modes = res.data?.courierModes ?? const <String>[];
+        final currentCourier = (_selectedCourier != null && list.contains(_selectedCourier))
+            ? _selectedCourier!
+            : (courier?.defaultCourier != null && list.contains(courier!.defaultCourier))
+                ? courier.defaultCourier!
+                : (list.isNotEmpty ? list.first : '');
+        final currentMode = (_selectedMode != null && modes.contains(_selectedMode))
+            ? _selectedMode!
+            : (courier?.mode != null && modes.contains(courier!.mode))
+                ? courier.mode!
+                : (modes.isNotEmpty ? modes.first : '');
+        _CheckoutSelection.courier = currentCourier;
+        _CheckoutSelection.courierMode = currentMode;
+        final canChoose = courier?.canChoose ?? true;
+
+        Widget typeChip(String mode) {
+          final on = currentMode == mode;
+          return GestureDetector(
+            onTap: () => setState(() {
+              _selectedMode = mode;
+              _CheckoutSelection.courierMode = mode;
+            }),
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+              decoration: BoxDecoration(
+                color: on ? c.navy : c.card,
+                borderRadius: BorderRadius.circular(999),
+                border: Border.all(color: on ? c.navy : c.line),
+              ),
+              child: Text(
+                'By $mode',
+                style: TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w600,
+                  color: on ? c.onNavy : c.ink,
+                ),
+              ),
+            ),
+          );
+        }
+
+        return CardBox(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text('Courier', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w500, color: c.ink2)),
+              const SizedBox(height: 6),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                decoration: BoxDecoration(
+                  color: c.card,
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: c.line),
+                ),
+                child: DropdownButtonHideUnderline(
+                  child: DropdownButton<String>(
+                    value: currentCourier.isNotEmpty ? currentCourier : null,
+                    isExpanded: true,
+                    dropdownColor: c.card,
+                    icon: Icon(Icons.keyboard_arrow_down_rounded, color: c.ink),
+                    style: TextStyle(fontSize: 13.5, color: c.ink),
+                    items: [
+                      for (final name in list)
+                        DropdownMenuItem(value: name, child: Text(name)),
+                    ],
+                    onChanged: canChoose
+                        ? (v) {
+                            if (v != null) {
+                              setState(() {
+                                _selectedCourier = v;
+                                _CheckoutSelection.courier = v;
+                              });
+                            }
+                          }
+                        : null,
+                  ),
+                ),
+              ),
+              if (modes.isNotEmpty) ...[
+                const SizedBox(height: 14),
+                Text('Courier type', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w500, color: c.ink2)),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    for (final mode in modes) typeChip(mode),
+                  ],
+                ),
+              ],
+            ],
+          ),
+        );
+      },
+    );
+  }
+}
+
 class _OutlineSmall extends StatelessWidget {
   final String text;
   final VoidCallback onTap;
@@ -1026,24 +1443,9 @@ ScreenView checkoutScreen(BuildContext context, AppState s) {
         ),
     ]),
     const HeadRow('Delivery'),
-    RadioCard(
-      on: true,
-      trailing: Pill(stock ? 'Bulk order' : 'Parcel order'),
-      child: Text.rich(
-        TextSpan(
-          children: [
-            TextSpan(
-              text: '${s.cust.name}\n',
-              style: TextStyle(fontWeight: FontWeight.w600, color: c.ink),
-            ),
-            TextSpan(
-              text: 'By courier, from Vishal Optical Co.',
-              style: TextStyle(fontSize: 12, color: c.ink2),
-            ),
-          ],
-        ),
-      ),
-    ),
+    _CheckoutDeliverySection(stock: stock),
+    const HeadRow('Courier & transport'),
+    const _CheckoutCourierSection(),
     const HeadRow('Note for Vishal (optional)'),
     StateField(initial: s.remark, hint: "e.g. send with tomorrow's parcel", onChanged: s.setRemark, label: 'Note for Vishal'),
     if (s.showPrice)
@@ -1078,9 +1480,39 @@ class PlaceOrderBtn extends ConsumerWidget {
       return;
     }
     if (s.loader != null) return; // already placing
+    final useNew = _CheckoutSelection.useNewAddress;
+    CheckoutShipAddress? ship;
+    if (useNew) {
+      if (_CheckoutSelection.shipName.isEmpty ||
+          _CheckoutSelection.shipPhone.length < 10 ||
+          _CheckoutSelection.shipAddress.isEmpty ||
+          _CheckoutSelection.shipCity.isEmpty ||
+          _CheckoutSelection.shipState.isEmpty ||
+          _CheckoutSelection.shipPincode.length < 6) {
+        s.toast('Please fill all new address details.');
+        return;
+      }
+      ship = CheckoutShipAddress(
+        name: _CheckoutSelection.shipName,
+        phone: _CheckoutSelection.shipPhone,
+        address: _CheckoutSelection.shipAddress,
+        city: _CheckoutSelection.shipCity,
+        state: _CheckoutSelection.shipState,
+        pincode: _CheckoutSelection.shipPincode,
+      );
+    }
     s.showLoader('Placing your order', null);
     try {
-      final number = await postCheckout(ref.read(authServiceProvider), orderType: s.checkoutGroup);
+      final number = await postCheckout(
+        ref.read(authServiceProvider),
+        orderType: s.checkoutGroup,
+        deliveryPartner: _CheckoutSelection.courier,
+        courierMode: _CheckoutSelection.courierMode.isNotEmpty ? _CheckoutSelection.courierMode : null,
+        address: useNew ? 'new' : null,
+        ship: ship,
+        note: s.remark,
+      );
+      _CheckoutSelection.reset();
       s.hideLoader();
       s.finishPlaced(number: number);
     } catch (e) {
@@ -1268,10 +1700,17 @@ const Set<String> _cancellableOrderStatuses = {
 
 /// Orders can only be cancelled up to `PICKING`; from `PACKING` onwards
 /// (`PACKING`, `DISPATCHED`, `DELIVERED`, `CANCELLED`), cancellation is disallowed.
-bool canCancelOrderStatus(String? status, {bool isDeleted = false}) {
+bool canCancelOrderStatus(String? status, {bool isDeleted = false, int? createdAt}) {
   if (isDeleted) return false;
   final normalized = (status ?? '').trim().toUpperCase().replaceAll(' ', '_');
-  return _cancellableOrderStatuses.contains(normalized);
+  if (!_cancellableOrderStatuses.contains(normalized)) return false;
+  if (createdAt != null && createdAt > 0) {
+    final ms = createdAt < 1000000000000 ? createdAt * 1000 : createdAt;
+    final localCreated = DateTime.fromMillisecondsSinceEpoch(ms).toLocal();
+    final cutoff = DateTime(localCreated.year, localCreated.month, localCreated.day, 17);
+    if (DateTime.now().isAfter(cutoff)) return false;
+  }
+  return true;
 }
 
 ScreenView ordersScreen(BuildContext context, AppState s) => ScreenView([
@@ -1882,7 +2321,7 @@ class _OrdersScreenWidgetState extends ConsumerState<OrdersScreenWidget> {
                   'Invoice PDF',
                   onTap: () => s.info('Invoice PDF opens here, ready to share'),
                 ),
-                if (canCancelOrderStatus(o.status, isDeleted: o.isDeleted == true))
+                if (canCancelOrderStatus(o.status, isDeleted: o.isDeleted == true, createdAt: o.createdAt))
                   GestureDetector(
                     onTap: () => _showCancelOrderDialog(context, ref, o),
                     child: Container(

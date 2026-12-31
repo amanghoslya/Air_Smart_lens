@@ -6,17 +6,20 @@ import '../../Screens/Browse_Screen/Provider/subCustomersProvider.dart';
 import '../../Screens/Home_Screen/Provider/cartListProvider.dart';
 import '../../Screens/Home_Screen/Provider/deleteSavedProvider.dart';
 import '../../Screens/Home_Screen/Provider/getSaveLetterProvider.dart';
+import '../../Screens/Home_Screen/Provider/mediaProvider.dart';
 import '../../Screens/Home_Screen/Provider/moveToCartProvider.dart';
 import '../../Screens/Home_Screen/Provider/priceListProvider.dart';
 import '../../core/AuthService/AuthServiceProvider.dart';
 import '../../core/Data/responseModel/SubCustomersResModel.dart';
 import '../../core/Data/responseModel/creditHistoryResModel.dart';
+import '../../core/Data/responseModel/mediaResModel.dart';
 import '../../core/brands.dart';
 import '../../core/format.dart';
 import '../../state/app_state.dart';
 import '../art.dart';
 import '../icons.dart';
 import '../lens3d.dart' show LoaderLens;
+import '../media_popup.dart';
 import '../sheets.dart';
 import '../shell.dart';
 import '../theme.dart';
@@ -291,106 +294,202 @@ ScreenView preorderScreen(BuildContext context, AppState s) {
 ScreenView postersScreen(BuildContext context, AppState s) => ScreenView([
       const Hd('Posters', right: BagBtn()),
       const Muted('Print-ready for your shop window, or share straight to WhatsApp.', margin: EdgeInsets.only(bottom: 12)),
-      LayoutBuilder(
-        builder: (context, cons) {
-          final w = (cons.maxWidth - 10) / 2;
-          return Wrap(
-            spacing: 10,
-            runSpacing: 10,
-            children: [
-              for (final p in posters)
-                SizedBox(
-                  width: w,
-                  child: Column(
-                    children: [
-                      ClipRRect(
-                        borderRadius: BorderRadius.circular(12),
-                        child: SizedBox(
-                          width: w,
-                          height: 240,
-                          child: ColoredBox(
-                            color: context.c.sunk,
-                            child: BrandImg(
-                              p.$2,
-                              fit: BoxFit.cover,
-                              alignment: Alignment.topCenter,
-                              semantic: '${bname(p.$1)} poster',
-                            ),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(height: 6),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: SBtn('Save', padding: const EdgeInsets.symmetric(vertical: 7, horizontal: 4), onTap: () => s.info('PDF downloads here')),
-                          ),
-                          const SizedBox(width: 6),
-                          Expanded(
-                            child: SBtn('Share', padding: const EdgeInsets.symmetric(vertical: 7, horizontal: 4), onTap: () => s.info('Opens WhatsApp share')),
-                          ),
-                        ],
-                      ),
-                    ],
-                  ),
-                ),
-            ],
-          );
-        },
-      ),
+      _ApiPostersGrid(s: s),
     ]);
 
-ScreenView videosScreen(BuildContext context, AppState s) {
-  final c = context.c;
-  return ScreenView([
-    const Hd('Videos', right: BagBtn()),
-    Gap([
-      for (final v in s.content.videos)
-        Pressable(
-          onTap: () => s.info('Video plays here'),
-          child: Container(
-            padding: const EdgeInsets.only(bottom: 12),
-            decoration: BoxDecoration(color: c.card, borderRadius: BorderRadius.circular(16), boxShadow: c.e1),
-            clipBehavior: Clip.antiAlias,
+class _ApiPostersGrid extends ConsumerWidget {
+  final AppState s;
+  const _ApiPostersGrid({required this.s});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final c = context.c;
+    return ref.watch(mediaProvider).when(
+          loading: () => const Padding(
+            padding: EdgeInsets.symmetric(vertical: 48),
+            child: Center(child: LoaderLens(size: 80)),
+          ),
+          error: (e, _) => Padding(
+            padding: const EdgeInsets.symmetric(vertical: 24),
             child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                SizedBox(
-                  height: 150,
-                  child: Stack(
-                    fit: StackFit.expand,
-                    children: [
-                      ColoredBox(
-                        color: c.sunk,
-                        child: BrandImg(v.image, alignment: const Alignment(0, -.4)),
-                      ),
-                      const Center(child: PlayBadge(size: 44)),
-                      Positioned(
-                        right: 10,
-                        bottom: 10,
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                          decoration: BoxDecoration(color: const Color(0x99000000), borderRadius: BorderRadius.circular(6)),
-                          child: Text(v.duration, style: const TextStyle(fontSize: 11, color: Colors.white)),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
+                Text('Could not load posters and videos', style: TextStyle(fontSize: 13.5, color: c.ink2)),
                 const SizedBox(height: 10),
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 14),
-                  child: Text(
-                    v.title,
-                    style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: c.ink),
-                  ),
-                ),
+                SBtn('Retry', onTap: () => ref.invalidate(mediaProvider)),
               ],
             ),
           ),
-        ),
-    ]),
-  ]);
+          data: (page) {
+            final items = page.items.where((m) => !m.isVideo).toList();
+            if (items.isEmpty) {
+              return const Padding(
+                padding: EdgeInsets.symmetric(vertical: 32),
+                child: EmptyState('No posters yet', 'New posters will appear here.'),
+              );
+            }
+            return LayoutBuilder(
+              builder: (context, cons) {
+                final w = (cons.maxWidth - 10) / 2;
+                return Wrap(
+                  spacing: 10,
+                  runSpacing: 10,
+                  children: [
+                    for (final MediaItem m in items)
+                      SizedBox(
+                        width: w,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Pressable(
+                              onTap: () => m.isVideo ? showVideoPopup(context, m) : showPosterPopup(context, m),
+                              child: ClipRRect(
+                                borderRadius: BorderRadius.circular(12),
+                                child: SizedBox(
+                                  width: w,
+                                  height: 240,
+                                  child: Stack(
+                                    fit: StackFit.expand,
+                                    children: [
+                                      ColoredBox(
+                                        color: c.sunk,
+                                        child: (m.cover ?? '').trim().isNotEmpty
+                                            ? Image.network(
+                                                m.cover!.trim(),
+                                                fit: BoxFit.cover,
+                                                alignment: m.isVideo ? Alignment.center : Alignment.topCenter,
+                                                errorBuilder: (_, __, ___) => const SizedBox(),
+                                              )
+                                            : const SizedBox(),
+                                      ),
+                                      if (m.isVideo) const Center(child: PlayBadge(size: 40)),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ),
+                            if ((m.title ?? '').trim().isNotEmpty)
+                              Padding(
+                                padding: const EdgeInsets.only(top: 6),
+                                child: Text(
+                                  m.title!.trim(),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: c.ink),
+                                ),
+                              ),
+                            const SizedBox(height: 6),
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: SBtn(
+                                    m.isVideo ? 'Play' : 'View',
+                                    padding: const EdgeInsets.symmetric(vertical: 7, horizontal: 4),
+                                    onTap: () => m.isVideo ? showVideoPopup(context, m) : showPosterPopup(context, m),
+                                  ),
+                                ),
+                                const SizedBox(width: 6),
+                                Expanded(
+                                  child: SBtn(
+                                    'Share',
+                                    padding: const EdgeInsets.symmetric(vertical: 7, horizontal: 4),
+                                    onTap: () => s.info('Opens WhatsApp share'),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ],
+                        ),
+                      ),
+                  ],
+                );
+              },
+            );
+          },
+        );
+  }
+}
+
+ScreenView videosScreen(BuildContext context, AppState s) => ScreenView([
+      const Hd('Videos', right: BagBtn()),
+      const _ApiVideosList(),
+    ]);
+
+class _ApiVideosList extends ConsumerWidget {
+  const _ApiVideosList();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final c = context.c;
+    return ref.watch(mediaProvider).when(
+          loading: () => const Padding(
+            padding: EdgeInsets.symmetric(vertical: 48),
+            child: Center(child: LoaderLens(size: 80)),
+          ),
+          error: (e, _) => Padding(
+            padding: const EdgeInsets.symmetric(vertical: 24),
+            child: Column(
+              children: [
+                Text('Could not load videos', style: TextStyle(fontSize: 13.5, color: c.ink2)),
+                const SizedBox(height: 10),
+                SBtn('Retry', onTap: () => ref.invalidate(mediaProvider)),
+              ],
+            ),
+          ),
+          data: (page) {
+            final items = page.items.where((m) => m.isVideo).toList();
+            if (items.isEmpty) {
+              return const Padding(
+                padding: EdgeInsets.symmetric(vertical: 32),
+                child: EmptyState('No videos yet', 'New videos will appear here.'),
+              );
+            }
+            return Gap([
+              for (final MediaItem v in items)
+                Pressable(
+                  onTap: () => showVideoPopup(context, v),
+                  child: Container(
+                    padding: const EdgeInsets.only(bottom: 12),
+                    decoration: BoxDecoration(color: c.card, borderRadius: BorderRadius.circular(16), boxShadow: c.e1),
+                    clipBehavior: Clip.antiAlias,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        SizedBox(
+                          height: 150,
+                          child: Stack(
+                            fit: StackFit.expand,
+                            children: [
+                              ColoredBox(
+                                color: c.sunk,
+                                child: (v.cover ?? '').trim().isNotEmpty
+                                    ? Image.network(
+                                        v.cover!.trim(),
+                                        fit: BoxFit.cover,
+                                        alignment: Alignment.center,
+                                        errorBuilder: (_, __, ___) => const SizedBox(),
+                                      )
+                                    : const SizedBox(),
+                              ),
+                              const Center(child: PlayBadge(size: 44)),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(height: 10),
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 14),
+                          child: Text(
+                            (v.title ?? '').trim().isNotEmpty ? v.title!.trim() : 'Video',
+                            style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: c.ink),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+            ]);
+          },
+        );
+  }
 }
 
 ScreenView certsScreen(BuildContext context, AppState s) => ScreenView([
@@ -742,29 +841,24 @@ class _LedgerViewState extends ConsumerState<LedgerView> {
       ]);
     }
 
+    final isInitialLoading = st.isLoading && st.items.isEmpty;
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         const Hd('Ledger'),
-        CardBox(
-          margin: const EdgeInsets.only(bottom: 12),
-          padding: const EdgeInsets.all(16),
-          child: Tots([
-            TotRow('Credit limit', _rs(limit)),
-            TotRow('Outstanding (you owe)', _rs(owed)),
-            TotRow('Available', _rs(avail), valueColor: c.good),
-          ]),
-        ),
-        Padding(
-          padding: const EdgeInsets.only(bottom: 12),
-          child: Seg(
-            items: const [('ALL', 'All'), ('DEBIT', 'Bills'), ('CREDIT', 'Credits')],
-            value: st.type ?? 'ALL',
-            onTap: (v) => n.setType(v == 'ALL' ? null : v),
+        if (!isInitialLoading)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: Seg(
+              items: const [('ALL', 'All'), ('DEBIT', 'Bills'), ('CREDIT', 'Credits')],
+              value: st.type ?? 'ALL',
+              onTap: (v) => n.setType(v == 'ALL' ? null : v),
+            ),
           ),
-        ),
         body,
-        const Muted('+ bills raise what you owe. − payments and cancelled orders release credit.', margin: EdgeInsets.only(top: 10)),
+        if (!isInitialLoading)
+          const Muted('+ bills raise what you owe. − payments and cancelled orders release credit.', margin: EdgeInsets.only(top: 10)),
       ],
     );
   }

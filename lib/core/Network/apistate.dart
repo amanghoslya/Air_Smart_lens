@@ -33,6 +33,7 @@ import 'package:air_smart_lens/core/Data/responseModel/AddToCartResModel.dart';
 import 'package:air_smart_lens/core/Data/responseModel/AddToCartListResModel.dart';
 import 'package:air_smart_lens/core/Data/responseModel/RemoveFromCartResModel.dart';
 import 'package:air_smart_lens/core/Data/responseModel/SaveForLaterResModel.dart';
+import 'package:air_smart_lens/core/Data/responseModel/CheckoutOptionsResModel.dart';
 import 'package:air_smart_lens/core/Data/responseModel/CheckoutResModel.dart';
 import 'package:air_smart_lens/core/Data/responseModel/WishlistUpdateResModel.dart';
 import 'package:air_smart_lens/core/Data/responseModel/StockDecisionResModel.dart';
@@ -111,6 +112,9 @@ abstract class ApiState {
   /// Places the server's cart (filled by add-to-cart) as one order.
   @POST('/customer/order/checkout')
   Future<CheckoutResModel> checkout(@Body() CheckoutBodyModel body);
+
+  @GET('/customer/order/checkout-options')
+  Future<CheckoutOptionsResModel> checkoutOptions();
 
   @GET('/customer/orders')
   Future<OrderListResModel> orderList(

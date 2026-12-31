@@ -1524,23 +1524,27 @@ Widget buildProductBodyWidget(BuildContext context, AppState s, Product p, Match
           ),
         ),
         if (s.showPrice && price != null)
-          Text.rich(
-            TextSpan(
-              children: [
-                if (m == null)
+          () {
+            final shownPrice = m != null ? (price! * pv.n) : price!;
+            final isPcs = m != null && s.unit == 'pcs';
+            return Text.rich(
+              TextSpan(
+                children: [
+                  if (m == null)
+                    TextSpan(
+                      text: 'from ',
+                      style: TextStyle(fontSize: 12, color: c.ink2, fontWeight: FontWeight.w400),
+                    ),
+                  TextSpan(text: money(shownPrice)),
                   TextSpan(
-                    text: 'from ',
+                    text: isPcs ? ' per piece · your price' : ' per pair · your price',
                     style: TextStyle(fontSize: 12, color: c.ink2, fontWeight: FontWeight.w400),
                   ),
-                TextSpan(text: money(price)),
-                TextSpan(
-                  text: ' per pair · your price',
-                  style: TextStyle(fontSize: 12, color: c.ink2, fontWeight: FontWeight.w400),
-                ),
-              ],
-            ),
-            style: TextStyle(fontSize: 20, fontWeight: FontWeight.w600, color: c.ink, fontFeatures: kTabular),
-          ),
+                ],
+              ),
+              style: TextStyle(fontSize: 20, fontWeight: FontWeight.w600, color: c.ink, fontFeatures: kTabular),
+            );
+          }(),
         Align(
           alignment: Alignment.centerLeft,
           child: WishlistHeart(p: p, builder: (on, onTap) => FavBtn(on: on, onTap: onTap)),

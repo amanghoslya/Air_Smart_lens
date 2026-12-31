@@ -414,6 +414,7 @@ ScreenView gridScreen(BuildContext context, AppState s) {
             return q > 0 ? nfmt(q * mul) : null;
           },
           soon: true,
+          priceFactor: (p.ptype == LensType.prog ? e != 'P' : s.unit == 'pcs') ? 0.5 : 1.0,
         ),
       ),
       if (p.ptype == LensType.prog) ...[

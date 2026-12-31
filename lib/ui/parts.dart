@@ -502,7 +502,16 @@ class RangeTabs extends StatefulWidget {
   final ValueChanged<int> onTap;
   final String? Function(int i) badge;
   final bool soon; // bulk: a range without a price says "soon"
-  const RangeTabs({super.key, required this.p, required this.li, required this.onTap, required this.badge, this.soon = false});
+  final double priceFactor; // 1.0 for pair, 0.5 for single eye (R / L)
+  const RangeTabs({
+    super.key,
+    required this.p,
+    required this.li,
+    required this.onTap,
+    required this.badge,
+    this.soon = false,
+    this.priceFactor = 1.0,
+  });
   @override
   State<RangeTabs> createState() => _RangeTabsState();
 }
@@ -532,9 +541,13 @@ class _RangeTabsState extends State<RangeTabs> {
             () {
               final x = widget.p.lines[i];
               final on = i == widget.li;
+              final pVal = x.price != null ? s.logic.tier(x.price!) * widget.priceFactor : null;
+              final pText = pVal == null
+                  ? null
+                  : (pVal == pVal.roundToDouble() ? money(pVal) : '₹${pVal.toStringAsFixed(2)}');
               final small =
-                  '${x.dia != null ? '${x.dia} mm' : ''}${x.price != null && s.showPrice
-                      ? ' · ${money(s.logic.tier(x.price!))}'
+                  '${x.dia != null ? '${x.dia} mm' : ''}${pText != null && s.showPrice
+                      ? ' · $pText'
                       : x.price != null || !widget.soon
                       ? ''
                       : ' · soon'}';
