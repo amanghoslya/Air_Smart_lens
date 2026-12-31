@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'dart:math' as math;
-
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:air_smart_lens/Screens/Browse_Screen/Provider/wishlistProvider.dart';
@@ -10,7 +9,6 @@ import 'package:air_smart_lens/Screens/Home_Screen/Provider/catalogProvider.dart
 import 'package:air_smart_lens/Screens/Home_Screen/Provider/mediaProvider.dart';
 import 'package:air_smart_lens/core/Data/responseModel/brandsResModel.dart';
 import 'package:air_smart_lens/core/Data/responseModel/mediaResModel.dart';
-
 import '../../core/brands.dart';
 import '../../core/models.dart';
 import '../../state/app_scope.dart';
