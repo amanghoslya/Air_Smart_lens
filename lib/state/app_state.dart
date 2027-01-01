@@ -2666,6 +2666,7 @@ import 'package:hive_flutter/hive_flutter.dart';
 import '../core/brands.dart';
 import '../core/Data/responseModel/brandsResModel.dart';
 import '../core/Data/responseModel/catalogResModel.dart' as catalog_res;
+import '../core/Data/responseModel/SearchPowerResModel.dart' as power_res;
 import '../core/Data/responseModel/productDetailsResModel.dart';
 import '../core/catalog_data.dart';
 import '../core/format.dart';
@@ -3165,6 +3166,97 @@ class AppState extends ChangeNotifier {
     return logic.matchProduct(p, rx, rxL);
   }
 
+  /// A lens the power search found, as a row of the results list. The server chose it and its power, so the power
+  /// is not checked again on the phone. Null when the server sent no lens with it.
+  Match? serverMatch(power_res.SearchPowerMatch m) {
+    final it = m.product;
+    final id = [it?.id, it?.listId, it?.pid, m.pid, m.productId].map((v) => v?.trim() ?? '').firstWhere((v) => v.isNotEmpty, orElse: () => '');
+    final known = id.isEmpty ? null : productByApiId(id);
+    if (id.isEmpty || (it == null && known == null)) return null;
+    num? price;
+    for (final v in [m.price, it?.pricePerPair, it?.customerPrice, it?.price, it?.lines?.firstOrNull?.listPrice]) {
+      if (price == null && v != null && v > 0) price = v;
+    }
+    final Product p;
+    if (it == null) {
+      p = known!;
+    } else {
+      // The search may send the lens without its range: then the range the app already has stays.
+      final line = known?.lines.firstOrNull, box = line?.boxes.firstOrNull;
+      final own = it.minSph != null && it.maxSph != null;
+      num? keep(num? sent, num? had) => own ? sent : (sent ?? had);
+      p = registerApiProduct(
+        catalog_res.ListElement(
+          id: id,
+          brand: it.brand,
+          brandImage: it.brandImage,
+          productImage: it.productImage ?? it.image ?? known?.imageUrl,
+          index: it.index ?? num.tryParse(known?.index ?? ''),
+          base: it.base ?? known?.base,
+          coating: it.coating ?? it.coatingCode,
+          lensType: it.lensType,
+          diameter: it.diameter ?? it.lines?.firstOrNull?.dia ?? line?.dia,
+          productCode: it.productCode,
+          nAFlag: false,
+          minSph: keep(it.minSph, box?.s.first),
+          maxSph: keep(it.maxSph, box?.s.last),
+          minCyl: keep(it.minCyl, box?.c.first),
+          maxCyl: keep(it.maxCyl, box?.c.last),
+          stepSph: keep(it.stepSph, box?.ss),
+          stepCyl: keep(it.stepCyl, box?.cs),
+          minAdd: keep(it.minAdd, box?.addMin),
+          maxAdd: keep(it.maxAdd, box?.addMax),
+          axis: keep(it.axis, box?.ax),
+          sphereSmallerThanCylinder: it.sphereSmallerThanCylinder ?? box?.cross,
+          rangeLabel: it.rangeLabel ?? it.lines?.firstOrNull?.range ?? line?.range,
+          productName: it.productName ?? it.name,
+          lensNature: it.lensNature ?? known?.material,
+          pricePerPair: price ?? line?.price,
+          available: known?.apiAvailable ?? true,
+          isWishlisted: it.isWishlisted ?? known?.apiWished,
+        ),
+        fallbackLensType: lens,
+      );
+    }
+
+    Rx pw(power_res.SearchPowerEyePower? u, Rx asked) => Rx(
+          sph: (u?.sph ?? asked.sph).toDouble(),
+          cyl: (u?.cyl ?? asked.cyl).toDouble(),
+          axis: u?.axis != null && u!.axis! > 0 ? u.axis!.round() : asked.axis,
+          add: (u?.add ?? asked.add).toDouble(),
+        );
+    final uR = pw(m.uR, rx);
+    final uL = rxL == null ? null : pw(m.uL ?? m.uR, rxL!);
+    final st = StockService.readStatus(
+      status: m.stock?.status ?? it?.stockStatus,
+      quantity: (m.stock?.status ?? it?.stockStatus) == null ? (m.stock?.totalQuantity ?? it?.stockQuantity) : null,
+    );
+    final mto = m.mto ?? it?.isMto ?? p.rx;
+    if (st != null && !mto) {
+      stock.setPower(id, logic.cellKey(p, 0, uR), st);
+      if (uL != null) stock.setPower(id, logic.cellKey(p, 0, uL), st);
+    }
+    return Match(
+      p: p,
+      li: 0,
+      liL: 0,
+      uR: uR,
+      uL: uL,
+      dR: m.dR ?? false,
+      dL: m.dL ?? false,
+      diff: m.diff ?? false,
+      mto: mto,
+      byServer: true,
+    );
+  }
+
+  /// The stock of the powers of an API lens has arrived. Like [replaceCart] it runs in the background, so the toast
+  /// and the side menu stay.
+  void putPowers(String apiId, Map<String, StockStatus> powers, {bool complete = false}) {
+    stock.setPowers(apiId, powers, complete: complete);
+    notifyListeners();
+  }
+
   /// Opens the product page for a lens from the parcel results list. [n] is the quantity it starts
   /// with: the one set on the power screen.
   void openApiMatch(Match m, {double n = 1}) {
@@ -3328,7 +3420,31 @@ class AppState extends ChangeNotifier {
   bool get showPrice => apiHidePrice != null ? !apiHidePrice! : Persona.all[persona]!.price;
   bool get allowCart => apiAllowCart ?? true;
   bool get showQuantity => apiShowQuantity ?? true;
-  bool get isSaveToShopCart => !canOrder || apiCheckoutAs == 'cart';
+
+  /// How this login checks out, by GET /customer/profile: 'order' places the order; 'send_to_vishal' and
+  /// 'send_to_distributor' send the cart as a request. Without a clear word from the server Place order decides.
+  String get checkoutAs {
+    const known = {'order', 'send_to_vishal', 'send_to_distributor'};
+    final v = apiCheckoutAs?.trim().toLowerCase() ?? '';
+    if (known.contains(v)) return v;
+    if (canOrder) return 'order';
+    return persona == 'sub' ? 'send_to_distributor' : 'send_to_vishal';
+  }
+
+  /// This login's cart goes out as a request, not as an order.
+  bool get sendsRequest => checkoutAs != 'order';
+
+  /// Place order is off and the login may not send a request either.
+  bool get orderBlocked => signedIn && !sendsRequest && !canOrder;
+
+  /// The words on Checkout's button.
+  String get checkoutLabel => !signedIn
+      ? Persona.all[persona]!.send
+      : switch (checkoutAs) {
+          'send_to_vishal' => 'Send to Vishal',
+          'send_to_distributor' => 'Send to my distributor',
+          _ => canOrder ? 'Place order' : 'Order placement restricted',
+        };
   String pr(num v) => showPrice ? money(v) : '';
   String tr(String s) => lang == 'hi' && hindi.containsKey(s) ? hindi[s]! : s;
 
@@ -4462,8 +4578,10 @@ class AppState extends ChangeNotifier {
 
   /// The owner's order, once POST /customer/order/checkout has placed it: the checked-out group
   /// leaves the cart and Order placed opens. [number] is the server's order number ('—' when none came).
-  void finishPlaced({String? number, String? id}) {
-    _finish('owner', number: number ?? '—');
+  /// [total] is the order's amount with GST and charges. [request]: it went to Vishal or the distributor as a
+  /// request, so there is no order yet.
+  void finishPlaced({String? number, String? id, num? total, bool request = false}) {
+    _finish(request ? (checkoutAs == 'send_to_distributor' ? 'sub' : 'vishal') : 'owner', number: number ?? '—', total: total, sent: true);
     lastOrder?.id = id;
     remark = ''; // the note was for this order only
   }
@@ -4483,7 +4601,7 @@ class AppState extends ChangeNotifier {
   }
 
   /// `finish()`: only the group being checked out is placed; the other group stays in the cart.
-  void _finish(String sentAs, {String? number, DateTime? until}) {
+  void _finish(String sentAs, {String? number, DateTime? until, num? total, bool sent = false}) {
     final g = checkoutGroup;
     final rest = cart.where((c) => c.group != g).toList();
     final mine = cart.where((c) => c.group == g).toList();
@@ -4491,7 +4609,7 @@ class AppState extends ChangeNotifier {
     final t = groupTotals(mine);
     lastOrder = LastOrder(
       n: t.n,
-      v: t.v,
+      v: total != null && total > 0 ? total.toDouble() : t.v,
       cart: mine.map((c) => c.copy()).toList(),
       until: until ?? DateTime.now().add(const Duration(hours: 1)),
       as: sentAs,
@@ -4500,7 +4618,7 @@ class AppState extends ChangeNotifier {
     );
     cart
       ..clear()
-      ..addAll(sentAs == 'owner' ? rest : [...mine, ...rest]);
+      ..addAll(sent || sentAs == 'owner' ? rest : [...mine, ...rest]);
     coGroup = null;
     cexp.clear();
     hist = [];
@@ -4592,6 +4710,7 @@ class AppState extends ChangeNotifier {
     prod = null;
     matches = [];
     logic.extraProducts.clear(); // their prices are this customer's
+    stock.clearPowers();
     _apiPidByKey.clear();
     apiCustomer = null;
     apiAllowOrder = null;
@@ -4731,7 +4850,8 @@ class AppState extends ChangeNotifier {
     final g = <String, double>{};
     var np = 0;
     bulk.grid.forEach((k, q) {
-      if (stock.cellStock(p, bulk.li, k).state == 'zero') {
+      // an API lens goes to the server's cart sold out too; there it moves to Saved for later
+      if (p.apiId == null && stock.cellStock(p, bulk.li, k).state == 'zero') {
         final lr = eye0 == 'R'
             ? (r: q, l: 0.0)
             : eye0 == 'L'
@@ -4836,6 +4956,17 @@ class AppState extends ChangeNotifier {
     field = 'sph';
     rxd.pick = null;
     go('rx');
+  }
+
+  /// The RX order is sent: [sc] opens and the steps of that order (RX order, power, details) leave the history, so
+  /// Back does not open them again.
+  void rxDone(String sc) {
+    final at = hist.indexOf('rxhome');
+    if (at >= 0) hist = hist.sublist(0, at);
+    while (hist.isNotEmpty && hist.last == sc) {
+      hist.removeLast();
+    }
+    go(sc, push: false);
   }
 
   void rxDetailsGo() {
@@ -4989,7 +5120,7 @@ class AppState extends ChangeNotifier {
         if (!(q > 0)) return;
         final lr = toLR(t.pe, q);
         final mm = Match(p: lk.p, li: li, liL: li, uR: logic.cellPower(lk.p, k));
-        if (stock.cellStock(lk.p, li, k).state == 'zero') {
+        if (lk.p.apiId == null && stock.cellStock(lk.p, li, k).state == 'zero') {
           _pushPre(mm, lr.r, lr.l, t.pe);
           np++;
         } else {

@@ -625,7 +625,7 @@ Future<bool> _resolveRecordAndAddToCart(
     final eye = product.ptype == models.LensType.prog ? rec.eye : 'P';
     final bodyUnit = (eye == 'R' || eye == 'L' || leftRx != null) ? 'piece' : 'pair';
 
-    AddToCartBodyItem makeItem(String pid, models.Rx r, {String? unit}) => AddToCartBodyItem(
+    AddToCartBodyItem makeItem(String pid, models.Rx r, {String? unit, String? eye}) => AddToCartBodyItem(
           productId: pid,
           sph: r.sph,
           cyl: r.cyl,
@@ -633,13 +633,14 @@ Future<bool> _resolveRecordAndAddToCart(
           add: hasAxisAdd ? r.add : null,
           quantity: 1,
           unit: unit,
+          eye: eye,
         );
 
     final items = leftRx == null
-        ? [makeItem(productId, rightRx)]
+        ? [makeItem(productId, rightRx, eye: eye == 'R' || eye == 'L' ? eye : null)]
         : [
-            makeItem(productId, rightRx, unit: 'piece'),
-            makeItem(rec.productLId?.trim().isNotEmpty == true ? rec.productLId!.trim() : productId, leftRx, unit: 'piece'),
+            makeItem(productId, rightRx, unit: 'piece', eye: 'R'),
+            makeItem(rec.productLId?.trim().isNotEmpty == true ? rec.productLId!.trim() : productId, leftRx, unit: 'piece', eye: 'L'),
           ];
 
     final match = models.Match(p: product, li: 0, liL: 0, uR: rightRx, uL: leftRx, mto: product.rx);

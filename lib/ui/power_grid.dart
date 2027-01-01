@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart' show ProviderScope;
 
+import '../Screens/Home_Screen/Provider/powerProvider.dart' show loadPowerStock;
 import '../core/format.dart';
 import '../core/js_compat.dart';
 import '../core/models.dart';
@@ -51,6 +53,14 @@ class PowerGridView extends StatefulWidget {
 /// tapped. (Before, every box had a text field of its own, over two thousand in a wide range, and all of them
 /// were rebuilt on each tap, each digit and each step of the keyboard's slide, so the keyboard opened late.)
 class _PowerGridViewState extends State<PowerGridView> {
+  /// The status of box [k]; a login that may not see availability gets no statuses.
+  StockStatus _st(String k) => widget.s.showQuantity ? widget.s.stock.cellStock(widget.p, widget.li, k) : const StockStatus('in');
+
+  /// The stock of every power of this lens, read from the server when its grid opens.
+  void _loadStock() => WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) loadPowerStock(ProviderScope.containerOf(context, listen: false), widget.s, widget.p);
+      });
+
   static const cellW = 46.0, rowH = 37.0, headH = 31.0;
   final _h = ScrollController(), _v = ScrollController(), _hHead = ScrollController(), _vCol = ScrollController();
 
@@ -72,6 +82,7 @@ class _PowerGridViewState extends State<PowerGridView> {
   @override
   void initState() {
     super.initState();
+    _loadStock();
     _h.addListener(() {
       if (_hHead.hasClients) _hHead.jumpTo(_h.offset);
       _setWindow();
@@ -86,6 +97,7 @@ class _PowerGridViewState extends State<PowerGridView> {
   @override
   void didUpdateWidget(PowerGridView old) {
     super.didUpdateWidget(old);
+    if (old.p.id != widget.p.id) _loadStock();
     if (!identical(old.gr, widget.gr)) {
       _firstW = null;
       _headRow = _firstCol = null;
@@ -142,7 +154,7 @@ class _PowerGridViewState extends State<PowerGridView> {
     return null;
   }
 
-  bool _open(String k) => widget.gr.cells.contains(k) && widget.s.stock.cellStock(widget.p, widget.li, k).state != 'na';
+  bool _open(String k) => widget.gr.cells.contains(k) && _st(k).state != 'na';
 
   /// The next box that takes a quantity, in reading order; null after the last one.
   String? _nextOf(String k) {
@@ -198,7 +210,6 @@ class _PowerGridViewState extends State<PowerGridView> {
   @override
   Widget build(BuildContext context) {
     final c = context.c;
-    final s = widget.s;
     final gr = widget.gr;
     final labelStyle = TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: c.ink, fontFeatures: kTabular);
     final head = gr.isAdd ? 'SPH/CYL · ADD' : 'SPH · CYL';
@@ -241,7 +252,7 @@ class _PowerGridViewState extends State<PowerGridView> {
           ),
         );
       }
-      final cs = s.stock.cellStock(widget.p, widget.li, k);
+      final cs = _st(k);
       if (cs.state == 'na') {
         return Semantics(
           label: 'N/A: not kept in this power',
@@ -261,7 +272,8 @@ class _PowerGridViewState extends State<PowerGridView> {
       final text = _shown(k);
       final has = text.isNotEmpty;
       final so = cs.state == 'zero';
-      final label = '${r.label} ${fmt(col)}${so ? ', sold out: typing here pre-orders it' : cs.low ? ', low stock' : ''}';
+      final label =
+          '${r.label} ${fmt(col)}${so ? (widget.p.apiId != null ? ', sold out' : ', sold out: typing here pre-orders it') : cs.low ? ', low stock' : ''}';
       return Container(
         width: cellW,
         height: rowH,
@@ -318,7 +330,7 @@ class _PowerGridViewState extends State<PowerGridView> {
                 ? [FilteringTextInputFormatter.allow(RegExp(r'^\d*[.,]?\d?')), LengthLimitingTextInputFormatter(5)]
                 : [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(4)],
             textAlign: TextAlign.center,
-            style: numStyle.copyWith(color: s.stock.cellStock(widget.p, widget.li, k).state == 'zero' ? c.warn : c.ink),
+            style: numStyle.copyWith(color: _st(k).state == 'zero' ? c.warn : c.ink),
             cursorWidth: 1.5,
             decoration: InputDecoration(border: InputBorder.none, isCollapsed: true, hintText: '·', hintStyle: hintStyle),
             onChanged: (_) => widget.onType(k, _typed),
@@ -494,7 +506,9 @@ class Hatch extends CustomPainter {
 
 /// `legendHTML()`: Low stock · Sold out: pre-order · N/A: not kept.
 class GridLegend extends StatelessWidget {
-  const GridLegend({super.key});
+  /// The grid of a lens from the server: a sold-out power goes to Saved for later there, it is not a pre-order.
+  final bool api;
+  const GridLegend({super.key, this.api = false});
   @override
   Widget build(BuildContext context) {
     final c = context.c;
@@ -538,7 +552,7 @@ class GridLegend extends StatelessWidget {
               decoration: sq(c.card2),
               child: CustomPaint(painter: Hatch(c.warnSoft, gap: 6, width: 4)),
             ),
-            'Sold out: pre-order',
+            api ? 'Sold out: saved for later' : 'Sold out: pre-order',
           ),
           key(
             Container(
@@ -645,7 +659,7 @@ class SelectedBox extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  '${qtyWord.isNotEmpty ? '$title · $qtyWord' : title}${so ? ' · sold out, pre-order${st!.eta != null ? ' · back in ${st!.eta}' : ''}' : ''}'
+                  '${qtyWord.isNotEmpty ? '$title · $qtyWord' : title}${so ? ' · sold out${p.apiId != null ? '' : ', pre-order'}${st!.eta != null ? ' · back in ${st!.eta}' : ''}' : ''}'
                       .toUpperCase(),
                   style: AppText.eyebrow(c),
                 ),

@@ -511,14 +511,14 @@ ScreenView gridScreen(BuildContext context, AppState s) {
         onSelect: s.gridSelect,
         onType: s.gridType,
       ),
-      const GridLegend(),
+      GridLegend(api: p.apiId != null),
       SelectedBox(
         p: p,
         li: li,
         k: sel,
         title: 'Selected box',
         qtyWord: sel != null && (g[sel] ?? 0) > 0 ? gWord(g[sel]!) : '',
-        st: sel != null ? s.stock.cellStock(p, li, sel) : null,
+        st: sel != null && s.showQuantity ? s.stock.cellStock(p, li, sel) : null,
         power: sel != null ? s.logic.cellPower(p, sel) : null,
         empty: 'Its power shows here',
       ),
@@ -540,9 +540,9 @@ ScreenView gridScreen(BuildContext context, AppState s) {
                   TextSpan(
                     children: [
                       TextSpan(text: gWord(g[k]!)),
-                      if (s.stock.cellStock(p, li, k).state == 'zero')
+                      if (s.stock.cellStock(p, li, k).state == 'zero' && s.showQuantity)
                         TextSpan(
-                          text: ' · pre-order',
+                          text: p.apiId != null ? ' · sold out' : ' · pre-order',
                           style: TextStyle(fontWeight: FontWeight.w700, color: c.warn),
                         ),
                     ],
@@ -639,7 +639,7 @@ class _BulkAddBtn extends ConsumerWidget {
   }
 }
 
-/// Bulk grid Add to cart: sends every in-stock grid cell of an API product to
+/// Bulk grid Add to cart: sends every filled grid cell of an API product to
 /// POST /customer/order/add-to-cart with `order_type: 'bulk'`, then runs [AppState.addGrid].
 Future<void> addGridToCart(WidgetRef ref, AppState s, Product p) async {
   if (s.bulkAll.isEmpty) return;
@@ -658,10 +658,9 @@ Future<void> addGridToCart(WidgetRef ref, AppState s, Product p) async {
   final hasAxisAdd = p.ptype != LensType.sv;
   final items = <AddToCartBodyItem>[];
 
-  for (final (li, gridMap) in s.bulkAll) {
+  for (final (_, gridMap) in s.bulkAll) {
     gridMap.forEach((k, q) {
       if (!(q > 0)) return;
-      if (s.stock.cellStock(p, li, k).state == 'zero') return;
       final cellRx = s.logic.cellPower(p, k);
       final rawQty = double.parse((q * mul).toStringAsFixed(1));
       final quantity = rawQty == rawQty.roundToDouble() ? rawQty.toInt() : rawQty;
@@ -674,6 +673,7 @@ Future<void> addGridToCart(WidgetRef ref, AppState s, Product p) async {
           add: hasAxisAdd ? cellRx.add : null,
           quantity: quantity,
           unit: itemUnit,
+          eye: e == 'R' || e == 'L' ? e : null,
         ),
       );
     });

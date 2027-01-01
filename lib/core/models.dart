@@ -1465,6 +1465,9 @@ class Match {
   final bool diff;
   final bool mto;
   final int mi;
+
+  /// The server matched this lens to the power: its range is not checked again on the phone.
+  final bool byServer;
   const Match({
     required this.p,
     required this.li,
@@ -1476,9 +1479,10 @@ class Match {
     this.diff = false,
     this.mto = false,
     this.mi = 0,
+    this.byServer = false,
   });
 
-  Match withIndex(int i) => Match(p: p, li: li, liL: liL, uR: uR, uL: uL, dR: dR, dL: dL, diff: diff, mto: mto, mi: i);
+  Match withIndex(int i) => Match(p: p, li: li, liL: liL, uR: uR, uL: uL, dR: dR, dL: dL, diff: diff, mto: mto, mi: i, byServer: byServer);
 }
 
 class GridRow {

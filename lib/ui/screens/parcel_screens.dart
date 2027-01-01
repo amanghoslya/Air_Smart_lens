@@ -1916,8 +1916,10 @@ import 'package:air_smart_lens/Screens/Home_Screen/Provider/catalogProvider.dart
 import 'package:air_smart_lens/Screens/Home_Screen/Provider/productDetailsProvider.dart';
 import 'package:air_smart_lens/Screens/Home_Screen/Provider/addToCartProvider.dart';
 import 'package:air_smart_lens/Screens/Home_Screen/Provider/cartSyncProvider.dart';
+import 'package:air_smart_lens/Screens/Home_Screen/Provider/powerProvider.dart';
 import 'package:air_smart_lens/core/AuthService/AuthServiceProvider.dart';
 import 'package:air_smart_lens/core/Data/BodyModel/AddToCartBodyModel.dart';
+import 'package:air_smart_lens/core/Data/responseModel/SearchPowerResModel.dart' show SearchPowerMatch;
 import 'package:air_smart_lens/core/Data/responseModel/catalogResModel.dart' as catalog_res;
 
 import '../../core/brands.dart';
@@ -2138,6 +2140,7 @@ ScreenView rxScreen(BuildContext context, AppState s) {
         child: LinkBtn('Left same as right', onTap: s.leftSameAsRight),
       ),
     if (ch) PowerChart(s: s) else const PowerWheels(),
+    if (qa && !ch && fx.apiId != null) PowerStockLoader(s, fx),
     // 5 Nov: Order by power for a whole lens shows every range under the wheels (6 Nov: only there)
     if (fx != null && !rxm && !ch && s.byPow && lkR == null) RangeStrip(s: s, p: fx),
     if (s.needCyl)
@@ -2228,7 +2231,9 @@ ScreenView rxScreen(BuildContext context, AppState s) {
                 text: 'Sold out in this power${pso!.eta != null ? ' · back in ${pso.eta}' : ''}. ',
                 style: const TextStyle(fontWeight: FontWeight.w700),
               ),
-              const TextSpan(text: 'Pre-order it: it is held for you and sent as soon as stock arrives. You pay when it is invoiced.'),
+              TextSpan(
+                text: fx.apiId != null ? _laterText : 'Pre-order it: it is held for you and sent as soon as stock arrives. You pay when it is invoiced.',
+              ),
             ],
           ),
         ),
@@ -2318,7 +2323,7 @@ ScreenView rxScreen(BuildContext context, AppState s) {
         children: [
           Btn('Check out${n > 0 ? ' ($n)' : ''}', ghost: true, onTap: s.openCart),
           const SizedBox(width: 10),
-          Btn('Pre-order', onTap: s.preAdd),
+          if (fx.apiId != null) _SaveLaterBtn(s: s, m: fxm!, n: s.aq) else Btn('Pre-order', onTap: s.preAdd),
         ],
       ),
     );
@@ -2380,8 +2385,16 @@ CartPowerDraft cartDraftForRx(AppState s, Rx rightRx, Rx? leftRx, {required num 
     left: left == right ? null : left,
     quantity: quantity,
     unit: unit,
+    oneEye: oneEyeOf(lt, s.peye),
   );
 }
+
+/// 'R' or 'L' when a progressive is ordered for one eye only, else null.
+String? oneEyeOf(String lensType, String peye) => qKind(lensType, peye) == 'R'
+    ? 'R'
+    : qKind(lensType, peye) == 'L'
+        ? 'L'
+        : null;
 
 /// The power on the wheels, as saved by Continue for POST /customer/order/add-to-cart.
 CartPowerDraft cartDraftOf(AppState s) {
@@ -2416,6 +2429,65 @@ Future<void> sendToCart(
     s.toast(cartErrorText(e, addToCartErrorText(e)));
   }
   refreshCart(container);
+}
+
+/// Save for later on a sold-out power: adds it to the server's cart and moves it to Saved for later there.
+Future<void> _saveLater(WidgetRef ref, AppState s, Match m, double n) async {
+  final id = m.p.apiId?.trim() ?? '';
+  if (id.isEmpty || id.contains('|')) {
+    s.toast('This lens cannot be ordered from the app yet.');
+    return;
+  }
+  final q = qtyForApi(s, n);
+  final d = cartDraftForRx(s, m.uR, m.uL, quantity: q.quantity, unit: q.unit);
+  await saveSoldOutForLater(
+    ProviderScope.containerOf(ref.context, listen: false),
+    s,
+    m,
+    () => postCartDraft(ref.read(authServiceProvider), productId: id, d: d),
+  );
+}
+
+const _laterText = 'Save it for later: it waits in your cart under Saved for later until it is back in stock.';
+
+/// Save for later, in the place of Add to cart, for a power the server has sold out.
+class _SaveLaterBtn extends ConsumerWidget {
+  final AppState s;
+  final Match m;
+  final double n;
+  final bool expand;
+  const _SaveLaterBtn({required this.s, required this.m, required this.n, this.expand = true});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) => Btn(
+        'Save for later',
+        loading: s.adding,
+        onTap: () => _saveLater(ref, s, m, n),
+        expand: expand,
+        minWidth: expand ? null : double.infinity,
+      );
+}
+
+/// Reads the stock of a lens's powers once when it comes on the screen; draws nothing.
+class PowerStockLoader extends StatefulWidget {
+  final AppState s;
+  final Product p;
+  PowerStockLoader(this.s, this.p) : super(key: ValueKey('powers-${p.apiId}'));
+  @override
+  State<PowerStockLoader> createState() => _PowerStockLoaderState();
+}
+
+class _PowerStockLoaderState extends State<PowerStockLoader> {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) loadPowerStock(ProviderScope.containerOf(context, listen: false), widget.s, widget.p);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) => const SizedBox.shrink();
 }
 
 /// Add on the wheels power screen (Order by power / inside a range): sends API products to
@@ -2459,10 +2531,9 @@ Future<void> addChartLensesToCart(WidgetRef ref, AppState s) async {
   final items = <AddToCartBodyItem>[];
   final hasAxisAdd = lk.p.ptype != LensType.sv;
   String? bodyUnit;
-  for (final (li, q0) in s.pqAll) {
+  for (final (_, q0) in s.pqAll) {
     q0.forEach((k, q) {
       if (!(q > 0)) return;
-      if (s.stock.cellStock(lk.p, li, k).state == 'zero') return;
       final cellRx = s.logic.cellPower(lk.p, k);
       final apiQty = qtyForApi(s, q);
       bodyUnit ??= apiQty.unit;
@@ -2475,6 +2546,7 @@ Future<void> addChartLensesToCart(WidgetRef ref, AppState s) async {
           add: hasAxisAdd ? cellRx.add : null,
           quantity: apiQty.quantity,
           unit: apiQty.unit,
+          eye: oneEyeOf(lk.p.ptype, s.peye),
         ),
       );
     });
@@ -2649,13 +2721,13 @@ class PowerChart extends StatelessWidget {
             onType: (key, v) => s.chartType(key, v),
             onLeave: (key, v) => s.chartType(key, v, round: true),
           ),
-          const GridLegend(),
+          GridLegend(api: p.apiId != null),
           SelectedBox(
             p: p,
             li: li,
             k: k,
             qtyWord: k != null && (s.pq[k] ?? 0) > 0 ? qWord(pe, s.pq[k]!, unit: s.unit) : '',
-            st: k != null ? s.stock.cellStock(p, li, k) : null,
+            st: k != null && s.showQuantity ? s.stock.cellStock(p, li, k) : null,
             power: k != null ? s.logic.cellPower(p, k) : null,
             empty: 'Its power shows here; type the quantity in the box',
           ),
@@ -3170,32 +3242,18 @@ class ApiResultsBody extends ConsumerWidget {
     );
   }
 
-  Widget _buildApiList(BuildContext context, WidgetRef ref, LensResultsPage page, LensFilterQuery query) {
+  /// The list of lenses: exact power first, then the nearest one, then made to order. [end] follows the last lens;
+  /// [none] takes the list's place while there is no lens.
+  Widget _list(BuildContext context, List<Match> all, {bool more = false, Widget? end, Widget? none}) {
     final c = context.c;
     final lt = s.lens;
     final tl = typeName[lt]!;
-    final apiMatches = <Match>[
-      for (final el in lensesToShow(s, page.items))
-        if (s.apiMatchFor(el) case final m?) m,
-    ];
-    final n = apiMatches.length;
-    // A chosen lens is one lens: once it is found there is nothing more to look for.
-    final need = chosenApiProductId(s) == null ? _fill : 1;
-    final hasMore = page.hasMore && !(need == 1 && n >= 1);
-    final countText = '$n lens${n == 1 ? '' : 'es'}${hasMore ? ' so far' : ''}';
-    final ex = apiMatches.where((x) => !x.diff && !x.mto).toList();
-    final near = apiMatches.where((x) => x.diff).toList();
-    final mto = apiMatches.where((x) => x.mto).toList();
+    final n = all.length;
+    final countText = '$n lens${n == 1 ? '' : 'es'}${more ? ' so far' : ''}';
+    final ex = all.where((x) => !x.diff && !x.mto).toList();
+    final near = all.where((x) => x.diff && !x.mto).toList();
+    final mto = all.where((x) => x.mto).toList();
     final nf = s.optIdx.length + s.optCoat.length + (s.only != null ? 1 : 0);
-
-    // The catalog comes in pages that also have lenses of other powers, so one page can add nothing to this list. The
-    // pages are read one after another until the screen is full or the catalog ends; then nothing more is called
-    // until the list is scrolled to its end. A failed call stops it, and Retry shows.
-    if (n < need && hasMore && !page.loadingMore && !page.failed) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (context.mounted) _load(ref, query, count: need - n);
-      });
-    }
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -3210,7 +3268,7 @@ class ApiResultsBody extends ConsumerWidget {
             ],
           ),
         ),
-        if (apiMatches.isNotEmpty) ...[
+        if (all.isNotEmpty) ...[
           // Tapping a lens opens its product page; Add to cart there sends it with the matched power.
           if (ex.isNotEmpty) Gap([for (final x in ex) matchRow(context, s, x, onTap: () => s.openApiMatch(x, n: s.aq))]),
           if (near.isNotEmpty) ...[
@@ -3221,22 +3279,9 @@ class ApiResultsBody extends ConsumerWidget {
             const Sec('Made to order'),
             Gap([for (final x in mto) matchRow(context, s, x, onTap: () => s.openApiMatch(x, n: s.aq))]),
           ],
-          // The next catalog page loads when the user scrolls to the end of the list.
-          if (hasMore && page.failed && !page.loadingMore)
-            LoadFailed('more lenses', onRetry: () => _load(ref, query))
-          else
-            PageEndLoader(
-              hasMore: hasMore,
-              loading: page.loadingMore,
-              onLoadMore: () => _load(ref, query),
-            ),
-        ] else if (hasMore && page.failed && !page.loadingMore)
-          LoadFailed('the lenses', onRetry: () => _load(ref, query))
-        else if (hasMore)
-          const Padding(
-            padding: EdgeInsets.symmetric(vertical: 48),
-            child: Center(child: LoaderLens(size: 84)),
-          )
+          if (end != null) end,
+        ] else if (none != null)
+          none
         else if (nf > 0)
           const EmptyState('Nothing with these options', 'Clear the filters to see every lens.')
         else
@@ -3245,23 +3290,100 @@ class ApiResultsBody extends ConsumerWidget {
     );
   }
 
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    // The lenses of this type from /customer/catalog, page by page as the list scrolls;
-    // a ticked index or coating calls it with them.
-    final query = ApiLensOptionsFooter.buildQuery(s);
-    final resultsAsync = ref.watch(lensResultsProvider(query));
+  /// The server's answer for this power, with the ticked index and coating and the chosen lens applied here.
+  Widget _buildSearchList(BuildContext context, List<SearchPowerMatch> found) {
+    final onlyId = chosenApiProductId(s);
+    bool ticked(SearchPowerMatch m, Match x) {
+      if (onlyId != null && x.p.apiId != onlyId) return false;
+      if (s.optIdx.isNotEmpty && !s.optIdx.any((v) => v == x.p.index || num.tryParse(v) == num.tryParse(x.p.index))) return false;
+      if (s.optCoat.isEmpty) return true;
+      final code = m.product?.coatingCode, name = m.product?.coating ?? x.p.coating;
+      return s.optCoat.contains(resolveApiCoatingKey(catalog_res.CoatingElement(name: name, code: code))) ||
+          s.optCoat.contains(resolveApiCoatingKey(catalog_res.CoatingElement(name: name)));
+    }
 
-    return resultsAsync.when(
-      loading: () => SizedBox(
+    return _list(context, [
+      for (final m in found)
+        if (s.serverMatch(m) case final x? when ticked(m, x)) x,
+    ]);
+  }
+
+  /// The list from the catalog, used only when the power search does not answer: pages of every lens of the type,
+  /// of which the app picks those with this power.
+  Widget _buildApiList(BuildContext context, WidgetRef ref, LensResultsPage page, LensFilterQuery query) {
+    final apiMatches = <Match>[
+      for (final el in lensesToShow(s, page.items))
+        if (s.apiMatchFor(el) case final m?) m,
+    ];
+    final n = apiMatches.length;
+    // A chosen lens is one lens: once it is found there is nothing more to look for.
+    final need = chosenApiProductId(s) == null ? _fill : 1;
+    final hasMore = page.hasMore && !(need == 1 && n >= 1);
+
+    // The catalog comes in pages that also have lenses of other powers, so one page can add nothing to this list. The
+    // pages are read one after another until the screen is full or the catalog ends; then nothing more is called
+    // until the list is scrolled to its end. A failed call stops it, and Retry shows.
+    if (n < need && hasMore && !page.loadingMore && !page.failed) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (context.mounted) _load(ref, query, count: need - n);
+      });
+    }
+
+    return _list(
+      context,
+      apiMatches,
+      more: hasMore,
+      // The next catalog page loads when the user scrolls to the end of the list.
+      end: hasMore && page.failed && !page.loadingMore
+          ? LoadFailed('more lenses', onRetry: () => _load(ref, query))
+          : PageEndLoader(
+              hasMore: hasMore,
+              loading: page.loadingMore,
+              onLoadMore: () => _load(ref, query),
+            ),
+      none: !hasMore
+          ? null
+          : page.failed && !page.loadingMore
+              ? LoadFailed('the lenses', onRetry: () => _load(ref, query))
+              : const Padding(
+                  padding: EdgeInsets.symmetric(vertical: 48),
+                  child: Center(child: LoaderLens(size: 84)),
+                ),
+    );
+  }
+
+  Widget _loader(BuildContext context) => SizedBox(
         height: MediaQuery.of(context).size.height * 0.55,
         child: const Center(
           child: LoaderLens(size: 96),
         ),
-      ),
-      error: (_, __) => LoadFailed('the lenses', onRetry: () => ref.invalidate(lensResultsProvider(query))),
-      data: (page) => _buildApiList(context, ref, page, query),
-    );
+      );
+
+  /// The lenses of this type from /customer/catalog, page by page as the list scrolls; a ticked index or coating
+  /// calls it with them.
+  Widget _fromCatalog(BuildContext context, WidgetRef ref) {
+    final query = ApiLensOptionsFooter.buildQuery(s);
+    return ref.watch(lensResultsProvider(query)).when(
+          loading: () => _loader(context),
+          error: (_, __) => LoadFailed(
+            'the lenses',
+            onRetry: () {
+              ref.invalidate(powerSearchProvider(powerSearchOf(s)));
+              ref.invalidate(lensResultsProvider(query));
+            },
+          ),
+          data: (page) => _buildApiList(context, ref, page, query),
+        );
+  }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    // POST /customer/search/power answers with the lenses that have this power, all in one call.
+    return ref.watch(powerSearchProvider(powerSearchOf(s))).when(
+          loading: () => _loader(context),
+          error: (_, __) => _fromCatalog(context, ref),
+          data: (found) => _buildSearchList(context, found),
+        );
   }
 }
 
@@ -3384,7 +3506,7 @@ Widget buildProductBodyWidget(BuildContext context, AppState s, Product p, Match
                   text: 'Sold out in this power${st.eta != null ? ' · back in ${st.eta}' : ''}. ',
                   style: const TextStyle(fontWeight: FontWeight.w700),
                 ),
-                const TextSpan(text: 'Pre-order it: it is held for you and sent as soon as stock arrives.'),
+                TextSpan(text: p.apiId != null ? _laterText : 'Pre-order it: it is held for you and sent as soon as stock arrives.'),
               ],
             ),
           ),
@@ -3539,7 +3661,7 @@ Widget buildProductBodyWidget(BuildContext context, AppState s, Product p, Match
 }
 
 bool _isMatchInRange(AppState s, Product p, Match m) {
-  if (p.apiId == null || p.lines.isEmpty) return true;
+  if (p.apiId == null || p.lines.isEmpty || m.byServer) return true;
   if (m.mto) return s.logic.mtoLine(p, m.uR) >= 0 && (m.uL == null || s.logic.mtoLine(p, m.uL!) >= 0);
   final li = m.li.clamp(0, p.lines.length - 1);
   final liL = m.liL.clamp(0, p.lines.length - 1);
@@ -3562,7 +3684,9 @@ Widget? buildProductFootWidget(BuildContext context, AppState s, Product p, Matc
   final k = qKind(p.ptype, s.peye);
 
   return soP
-      ? Btn('Pre-order', onTap: s.addPreFromProduct, expand: expand, minWidth: expand ? null : double.infinity)
+      ? p.apiId != null
+          ? _SaveLaterBtn(s: s, m: m, n: pv.n, expand: expand)
+          : Btn('Pre-order', onTap: s.addPreFromProduct, expand: expand, minWidth: expand ? null : double.infinity)
       : ok
           ? Btn(
               'Add to cart${s.showPrice && price != null ? ' · ${money(price * pairsOf(k, pv.n))}' : ''}',
@@ -3669,6 +3793,7 @@ ScreenView productScreen(BuildContext context, AppState s) {
     return ScreenView(
       [
         Bleed(child: ApiProductView(s: s, initialProduct: p)),
+        if (m != null) PowerStockLoader(s, p),
       ],
       foot: Expanded(child: ApiProductFooter(s: s, initialProduct: p)),
     );

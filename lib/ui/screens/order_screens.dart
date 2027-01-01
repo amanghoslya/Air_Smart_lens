@@ -1,4 +1,5 @@
 import 'dart:developer';
+import 'package:air_smart_lens/ui/SavedLines.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../Screens/Browse_Screen/Provider/getProfileProvider.dart';
@@ -270,171 +271,16 @@ class _AssignRow extends StatelessWidget {
 
 /// The cart (5 Nov): two groups, Parcel order and Bulk order, each checked out on its own; All / Parcel / Bulk at
 /// the top; every line shows its powers; Order as on free lines; Save for later.
-class _SavedForLaterSection extends ConsumerStatefulWidget {
+class _SavedForLaterSection extends ConsumerWidget {
   final AppState s;
   const _SavedForLaterSection({required this.s});
 
   @override
-  ConsumerState<_SavedForLaterSection> createState() => _SavedForLaterSectionState();
-}
-
-class _SavedForLaterSectionState extends ConsumerState<_SavedForLaterSection> {
-  final Set<String> _busyIds = {};
-  final Set<String> _removedIds = {};
-
-  Future<void> _moveToCart(String savedId) async {
-    if (_busyIds.contains(savedId)) return;
-    setState(() => _busyIds.add(savedId));
-    try {
-      final res = await ref.read(authServiceProvider).savedToCart(savedId);
-      if (!mounted) return;
-      if (res.error == true) {
-        setState(() => _busyIds.remove(savedId));
-        widget.s.toast(res.message ?? 'Could not move to cart');
-        return;
-      }
-      setState(() {
-        _busyIds.remove(savedId);
-        _removedIds.add(savedId);
-      });
-      ref.invalidate(getSaveLetterProvider);
-      ref.invalidate(cartListProvider);
-      widget.s.toast(res.message ?? 'Moved to cart');
-    } catch (e) {
-      if (!mounted) return;
-      setState(() => _busyIds.remove(savedId));
-      widget.s.toast(cartErrorText(e, 'Could not move to cart'));
-    }
-  }
-
-  Future<void> _deleteSaved(String savedId) async {
-    if (_busyIds.contains(savedId)) return;
-    setState(() => _busyIds.add(savedId));
-    try {
-      final res = await ref.read(authServiceProvider).deleteSaved(savedId);
-      if (!mounted) return;
-      if (res.error == true) {
-        setState(() => _busyIds.remove(savedId));
-        widget.s.toast(res.message ?? 'Could not remove saved item');
-        return;
-      }
-      setState(() {
-        _busyIds.remove(savedId);
-        _removedIds.add(savedId);
-      });
-      ref.invalidate(getSaveLetterProvider);
-      widget.s.toast(res.message ?? 'Removed from saved for later');
-    } catch (e) {
-      if (!mounted) return;
-      setState(() => _busyIds.remove(savedId));
-      widget.s.toast(cartErrorText(e, 'Could not remove saved item'));
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final c = context.c;
-    final savedAsync = ref.watch(getSaveLetterProvider);
-    final res = savedAsync.valueOrNull;
-    if (res == null) return const SizedBox.shrink();
-
-    final items = (res.data?.list ?? const []).where((e) => e.id == null || !_removedIds.contains(e.id)).toList();
-    if (items.isEmpty) return const SizedBox.shrink();
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Sec('Saved for later · ${items.length}', margin: const EdgeInsets.only(top: 22, bottom: 8)),
-        Gap([
-          for (final item in items)
-            () {
-              final savedId = item.id ?? '';
-              final isBusy = savedId.isNotEmpty && _busyIds.contains(savedId);
-              final orderLabel = (item.orderType ?? '').toLowerCase() == 'bulk' ? 'Bulk' : 'Parcel';
-              final powerText = (item.power != null && item.power!.trim().isNotEmpty) ? item.power!.trim() : (item.rangeLabel ?? '');
-              final qtyText = item.qty != null ? '${item.qty! % 1 == 0 ? item.qty!.toInt() : item.qty} ${item.qtyUnit ?? item.unit ?? ''}'.trim() : '';
-              final subParts = [
-                orderLabel,
-                if (powerText.isNotEmpty) powerText,
-                if (qtyText.isNotEmpty) qtyText,
-              ];
-              return Opacity(
-                opacity: isBusy ? .55 : .85,
-                child: Container(
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(color: c.card, borderRadius: BorderRadius.circular(16), boxShadow: c.e1),
-                  child: Row(
-                    children: [
-                      ThumbBox(
-                        w: 52,
-                        h: 52,
-                        child: (item.brandImage != null && item.brandImage!.isNotEmpty)
-                            ? ClipRRect(
-                                borderRadius: BorderRadius.circular(10),
-                                child: Image.network(
-                                  item.brandImage!,
-                                  width: 52,
-                                  height: 52,
-                                  fit: BoxFit.cover,
-                                  errorBuilder: (_, __, ___) => SvgIcon(Ic.rx, size: 22, color: c.ink2),
-                                ),
-                              )
-                            : SvgIcon(Ic.rx, size: 22, color: c.ink2),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              item.name ?? item.productCode ?? 'Saved item',
-                              style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, color: c.ink),
-                            ),
-                            Text(
-                              subParts.join(' · '),
-                              style: TextStyle(fontSize: 11.5, color: c.ink2),
-                            ),
-                            const SizedBox(height: 4),
-                            LinkBtn(
-                              isBusy ? 'Moving...' : 'Move to cart',
-                              size: 12.5,
-                              onTap: isBusy || savedId.isEmpty ? () {} : () => _moveToCart(savedId),
-                            ),
-                          ],
-                        ),
-                      ),
-                      if (isBusy)
-                        const Padding(
-                          padding: EdgeInsets.all(8),
-                          child: SizedBox(
-                            width: 18,
-                            height: 18,
-                            child: CircularProgressIndicator.adaptive(strokeWidth: 2),
-                          ),
-                        )
-                      else
-                        IconBtn(
-                          Ic.trash,
-                          size: 18,
-                          label: 'Remove',
-                          onTap: savedId.isEmpty ? () {} : () => _deleteSaved(savedId),
-                        ),
-                    ],
-                  ),
-                ),
-              );
-            }(),
-        ]),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(2, 8, 2, 0),
-          child: Text(
-            'Saved lines are not ordered. Stock is checked again when you move them back.',
-            style: AppText.small(c),
-          ),
-        ),
-      ],
-    );
-  }
+  Widget build(BuildContext context, WidgetRef ref) => SavedLines(
+        s: s,
+        items: ref.watch(getSaveLetterProvider).valueOrNull?.data?.list ?? const [],
+        titleMargin: const EdgeInsets.only(top: 22, bottom: 8),
+      );
 }
 
 ScreenView cartScreen(BuildContext context, AppState s) {
@@ -584,10 +430,13 @@ ScreenView cartScreen(BuildContext context, AppState s) {
           Gap([for (final i in idx) item(i)]),
           Padding(
             padding: const EdgeInsets.only(top: 6),
-            child: Tots([
-              TotRow('${nfmt(t.n)} pair${t.n == 1 ? '' : 's'}', s.pr(t.v)),
-              if (lines.any((x) => x.kind == 'rxreq')) const TotRow('RX requests', 'Price on call'),
-            ]),
+            child: _BillTots(
+              s: s,
+              group: g,
+              n: t.n,
+              v: t.v,
+              rows: [if (lines.any((x) => x.kind == 'rxreq')) const TotRow('RX requests', 'Price on call')],
+            ),
           ),
           if (shortTot > 0)
             NoteBox.text(
@@ -1177,6 +1026,50 @@ class _OutlineSmall extends StatelessWidget {
 
 // ---------------------------------------------------------------- checkout
 
+/// The totals of one order of the cart: the pairs, then GST, charges and the amount to pay as the server works them
+/// out (GET /customer/order/cart, `billing_summary`). Until they arrive, and for a login that sees no prices, only
+/// the pairs show.
+class _BillTots extends ConsumerWidget {
+  final AppState s;
+  final String group;
+  final double n, v;
+  final List<TotRow> rows;
+
+  /// The credit left before this order (Checkout); null leaves the credit line out.
+  final double? credit;
+  const _BillTots({required this.s, required this.group, required this.n, required this.v, this.rows = const [], this.credit});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final c = context.c;
+    final answer = s.showPrice && s.signedIn ? ref.watch(cartBillProvider(group)) : null;
+    var bill = answer?.valueOrNull;
+    // the cart has just changed: the old bill is not shown while the new one is on its way
+    if (bill != null && answer!.isLoading && (bill.subtotal - v).abs() > 1) bill = null;
+    final total = bill?.totalAmount.toDouble() ?? v;
+    final over = credit != null && total > credit!;
+    final tots = Tots([
+      TotRow('${nfmt(n)} pair${n == 1 ? '' : 's'}', s.pr(bill != null && bill.subtotal > 0 ? bill.subtotal : v)),
+      ...rows,
+      if (bill != null) ...[
+        if (bill.gstAmount > 0) TotRow('GST (${jsNum(bill.gstRate)}%)', money(bill.gstAmount)),
+        if (bill.appliedCartageCharge > 0) TotRow('Cartage charge', money(bill.appliedCartageCharge)),
+        if (bill.appliedUrgentSurcharge > 0) TotRow('Urgent delivery surcharge', money(bill.appliedUrgentSurcharge)),
+        TotRow('Total amount', money(bill.totalAmount)),
+      ],
+      if (credit != null) TotRow('Credit available after this order', money(credit! - total), valueColor: over ? c.bad : c.good),
+    ]);
+    if (!over || s.sendsRequest) return tots;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        tots,
+        NoteBox.text('This order is more than your available credit. It can be placed; billing waits for a payment.', kind: 'bad'),
+      ],
+    );
+  }
+}
+
 ScreenView checkoutScreen(BuildContext context, AppState s) {
   final c = context.c;
   // 5 Nov: only the group being checked out is placed; the other stays in the cart
@@ -1187,8 +1080,9 @@ ScreenView checkoutScreen(BuildContext context, AppState s) {
   // The credit comes from the customer's profile; until it has loaded no credit line is shown.
   final credit = s.apiCustomer != null || !s.signedIn;
   final head = s.cust.limit - s.cust.outstanding;
-  final over = credit && t.v > head;
   final stock = g == 'bulk';
+  final request = s.signedIn && s.sendsRequest;
+  final toDistributor = s.checkoutAs == 'send_to_distributor';
   return ScreenView([
     Hd(stock ? 'Checkout · bulk order' : 'Checkout · parcel order'),
     if (others > 0)
@@ -1205,28 +1099,38 @@ ScreenView checkoutScreen(BuildContext context, AppState s) {
           child: Text(s.logic.sentence(x), style: TextStyle(color: c.ink)),
         ),
     ]),
-    const HeadRow('Delivery'),
-    _CheckoutDeliverySection(stock: stock),
-    const HeadRow('Courier & transport'),
-    const _CheckoutCourierSection(),
-    const HeadRow('Note for Vishal (optional)'),
-    StateField(initial: s.remark, hint: "e.g. send with tomorrow's parcel", onChanged: s.setRemark, label: 'Note for Vishal'),
+    // a request has no address and courier of its own: they can be written in the note
+    if (!request) ...[
+      const HeadRow('Delivery'),
+      _CheckoutDeliverySection(stock: stock),
+      const HeadRow('Courier & transport'),
+      const _CheckoutCourierSection(),
+    ],
+    HeadRow('Note for ${request && toDistributor ? 'my distributor' : 'Vishal'} (optional)'),
+    StateField(
+      initial: s.remark,
+      hint: request ? 'e.g. address, courier or instructions' : "e.g. send with tomorrow's parcel",
+      onChanged: s.setRemark,
+      label: 'Note',
+    ),
     if (s.showPrice)
       Padding(
         padding: const EdgeInsets.only(top: 16),
-        child: Tots([
-          TotRow('${jsNum(t.n)} pair${t.n == 1 ? '' : 's'}', money(t.v)),
-          if (credit) TotRow('Credit available after this order', money(head - t.v), valueColor: over ? c.bad : c.good),
-        ]),
+        child: _BillTots(s: s, group: g, n: t.n, v: t.v, credit: credit ? head.toDouble() : null),
       ),
-    if (over && s.showPrice) NoteBox.text('This order is more than your available credit. It can be placed; billing waits for a payment.', kind: 'bad'),
-    s.canOrder
-        ? NoteBox.text('You can change or cancel the order for one hour after placing it.')
-        : NoteBox.text(
-            s.persona == 'staff'
-                ? 'Your login can build the order but not place it. It is saved in the shop cart for the owner to place.'
-                : 'Your account orders through your distributor. This cart goes to them as a request.',
-          ),
+    s.orderBlocked
+        ? NoteBox.text('Order placement is restricted for your login. Contact your account owner.', kind: 'warn')
+        : request
+            ? NoteBox.text(
+                'This login sends a request instead of placing an order. ${toDistributor ? 'Your distributor' : 'Vishal'} will confirm it. The address and courier can be written in the note.',
+              )
+            : s.canOrder
+                ? NoteBox.text('You can change or cancel the order for one hour after placing it.')
+                : NoteBox.text(
+                    s.persona == 'staff'
+                        ? 'Your login can build the order but not place it. It is saved in the shop cart for the owner to place.'
+                        : 'Your account orders through your distributor. This cart goes to them as a request.',
+                  ),
   ], foot: PlaceOrderBtn(s: s));
 }
 
@@ -1249,7 +1153,8 @@ class PlaceOrderBtn extends ConsumerWidget {
       return;
     }
     final container = ProviderScope.containerOf(ref.context, listen: false);
-    final useNew = _CheckoutSelection.useNewAddress;
+    final request = s.sendsRequest;
+    final useNew = !request && _CheckoutSelection.useNewAddress;
     CheckoutShipAddress? ship;
     if (useNew) {
       if (_CheckoutSelection.shipName.isEmpty ||
@@ -1270,7 +1175,7 @@ class PlaceOrderBtn extends ConsumerWidget {
         pincode: _CheckoutSelection.shipPincode,
       );
     }
-    s.showLoader('Placing your order', null);
+    s.showLoader(request ? 'Sending your request' : 'Placing your order', null);
     try {
       final placed = await postCheckoutOrder(
         container.read(authServiceProvider),
@@ -1280,10 +1185,11 @@ class PlaceOrderBtn extends ConsumerWidget {
         address: useNew ? 'new' : null,
         ship: ship,
         note: s.remark,
+        isRequest: request,
       );
       _CheckoutSelection.reset();
       s.hideLoader();
-      s.finishPlaced(number: placed.number, id: placed.id);
+      s.finishPlaced(number: placed.number, id: placed.id, total: placed.total, request: placed.request);
       container.invalidate(orderListProvider);
       container.invalidate(getProfileProvider); // the credit changed
       container.invalidate(getSaveLetterProvider); // lines out of stock may have gone there
@@ -1300,8 +1206,8 @@ class PlaceOrderBtn extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) => Btn(
-        s.isSaveToShopCart ? 'Save to shop cart' : Persona.all[s.persona]!.send,
-        onTap: () => _place(ref),
+        s.checkoutLabel,
+        onTap: s.orderBlocked ? null : () => _place(ref),
       );
 }
 
@@ -1381,9 +1287,11 @@ ScreenView placedScreen(BuildContext context, AppState s) {
       ? 'Saved to the shop cart'
       : as == 'sub'
           ? 'Sent to your distributor'
-          : lo != null && lo.cancelled
-              ? 'Order cancelled'
-              : 'Order placed';
+          : as == 'vishal'
+              ? 'Sent to Vishal'
+              : lo != null && lo.cancelled
+                  ? 'Order cancelled'
+                  : 'Order placed';
   final n = lo?.n ?? 0;
   return ScreenView(
     [
@@ -1418,7 +1326,9 @@ ScreenView placedScreen(BuildContext context, AppState s) {
                           ? 'Thank you for ordering from Vishal Optical.'
                           : as == 'staff'
                               ? 'The owner can place it from the cart.'
-                              : 'Your distributor will confirm the order.',
+                              : as == 'vishal'
+                                  ? 'Vishal Optical will confirm the order.'
+                                  : 'Your distributor will confirm the order.',
                       textAlign: TextAlign.center,
                       style: TextStyle(color: c.ink2),
                     ),

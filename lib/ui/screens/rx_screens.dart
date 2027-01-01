@@ -2,7 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../Screens/Home_Screen/Provider/RxOrderProvider.dart';
+import '../../Screens/Home_Screen/Provider/addToCartProvider.dart' show postCartItems;
+import '../../Screens/Home_Screen/Provider/powerProvider.dart';
 import '../../core/AuthService/AuthServiceProvider.dart';
+import '../../core/Data/BodyModel/AddToCartBodyModel.dart';
 import '../../core/Data/BodyModel/RxRequestBodyModel.dart' as rx_body;
 import '../../core/Data/responseModel/RxOrderResModel.dart' as rx_res;
 import '../../core/format.dart';
@@ -15,13 +18,14 @@ import '../shell.dart';
 import '../theme.dart';
 import '../widgets.dart';
 import 'order_screens.dart' show OrdersScreenWidget;
-import 'parcel_screens.dart' show typeName;
+import 'parcel_screens.dart' show sendToCart, typeName;
 
 /// RX orders are progressive only: the RX progressive made at the lab to the
 /// customer's power. Below, the shop's RX orders and their lab stage.
 ScreenView rxHomeScreen(BuildContext context, AppState s) {
   final c = context.c;
-  final rxp = s.catalog.where((p) => p.rx).firstOrNull;
+  // the demo's lens and price; a signed-in customer sees the lab lens and its price once the power is set
+  final rxp = s.signedIn ? null : s.catalog.where((p) => p.rx).firstOrNull;
   final pr = rxp != null ? s.fromPrice(rxp) : null;
   return ScreenView([
     Hd(s.tr('RX order'), right: const BagBtn()),
@@ -217,13 +221,21 @@ ScreenView rxDetailsScreen(BuildContext context, AppState s) {
     ),
     const Sec('Lens', margin: EdgeInsets.only(top: 4, bottom: 8)),
     Gap([
-      pickRow(
-        on: true,
-        onTap: () => s.rxPick(-1),
-        thumb: const IconThumb(Ic.rx),
-        title: 'RX request',
-        sub: 'Staff check with the lab and call you with the price and date',
-        price: Text('Price on call', style: TextStyle(fontSize: 12, color: c.ink2)),
+      Consumer(
+        builder: (context, ref, _) {
+          final found = _labLens(ref, s);
+          final lens = found.lens;
+          return pickRow(
+            on: true,
+            onTap: () => s.rxPick(-1),
+            thumb: const IconThumb(Ic.rx),
+            title: lens == null ? 'RX request' : lens.name,
+            sub: lens == null ? 'Staff check with the lab and call you with the price and date' : 'The lab makes this power. RX lenses take a few working days',
+            price: lens?.price != null && s.showPrice
+                ? PriceLineText(price: money(lens!.price!), suffix: ' / pair')
+                : Text(found.checking ? 'Checking the price…' : 'Price on call', style: TextStyle(fontSize: 12, color: c.ink2)),
+          );
+        },
       ),
     ]),
     const Sec('Patient reference (optional)'),
@@ -239,9 +251,64 @@ ScreenView rxDetailsScreen(BuildContext context, AppState s) {
 /// An ADD as it is, 1.25 too (it was rounded to 1 before); a whole one without decimals.
 num _rxAdd(double v) => v == v.roundToDouble() ? v.toInt() : v;
 
+typedef _LabLens = ({String right, String left, String name, num? price});
+
+/// The lab lens for the RX power on the screen (GET /customer/rx/find for each eye). Null while it is being checked,
+/// when the lab does not cover one of the eyes, and when the check failed: then the power goes as an RX request.
+({_LabLens? lens, bool checking}) _labLens(WidgetRef ref, AppState s) {
+  if (!s.signedIn) return (lens: null, checking: false);
+  final r = ref.watch(rxLensProvider(rxEye(s.rx))), l = ref.watch(rxLensProvider(rxEye(s.rxL ?? s.rx)));
+  if ((r.isLoading && !r.hasValue) || (l.isLoading && !l.hasValue)) return (lens: null, checking: true);
+  final a = r.valueOrNull, b = l.valueOrNull;
+  if (a?.productId == null || b?.productId == null) return (lens: null, checking: false);
+  final pa = a!.pricePerPair, pb = b!.pricePerPair;
+  final names = {a.name, b.name}..remove('');
+  return (
+    lens: (
+      right: a.productId!,
+      left: b.productId!,
+      name: names.isEmpty ? 'RX progressive' : names.join(' · '),
+      price: pa != null && pb != null ? (pa + pb) / 2 : pa ?? pb, // each eye is half a pair
+    ),
+    checking: false,
+  );
+}
+
 class _SubmitRxRequestButton extends ConsumerWidget {
   final AppState s;
   const _SubmitRxRequestButton({required this.s});
+
+  /// The lab covers the power: both lenses go to the server's cart, each with its eye.
+  Future<void> _add(WidgetRef ref, _LabLens lens) {
+    AddToCartBodyItem item(String id, String eye, Rx x) => AddToCartBodyItem(
+          productId: id,
+          sph: x.sph,
+          cyl: x.cyl,
+          axis: x.cyl == 0 ? null : x.axis,
+          add: x.add == 0 ? null : x.add,
+          quantity: 1,
+          unit: 'piece',
+          eye: eye,
+          reference: s.rxd.ref.trim(),
+          note: s.rxd.note.trim(),
+        );
+    return sendToCart(
+      ref,
+      s,
+      () => postCartItems(
+        ref.read(authServiceProvider),
+        items: [item(lens.right, 'R', s.rx), item(lens.left, 'L', s.rxL ?? s.rx)],
+        unit: 'piece',
+        orderType: 'parcel',
+      ),
+      () {
+        s.sound.add();
+        s.rxd = RxDetails();
+        s.rxDone('cart');
+        s.toast('RX order added to the cart');
+      },
+    );
+  }
 
   Future<void> _submit(BuildContext context, WidgetRef ref) async {
     if (s.loader != null) return;
@@ -283,7 +350,7 @@ class _SubmitRxRequestButton extends ConsumerWidget {
       s.sound.add();
       s.rxd = RxDetails();
       ref.invalidate(rxOrdersProvider);
-      s.go('rxhome');
+      s.rxDone('rxhome');
       s.toast(res.message ?? 'RX request submitted');
     } catch (e) {
       s.hideLoader();
@@ -293,6 +360,9 @@ class _SubmitRxRequestButton extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    return Btn('Submit RX request', onTap: () => _submit(context, ref));
+    final found = _labLens(ref, s);
+    final lens = found.lens;
+    if (lens != null) return Btn('Add to cart', loading: s.adding, onTap: () => _add(ref, lens));
+    return Btn('Submit RX request', loading: found.checking, onTap: () => _submit(context, ref));
   }
 }

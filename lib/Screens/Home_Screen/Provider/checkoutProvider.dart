@@ -19,8 +19,9 @@ String checkoutErrorText(Object e) {
 
 /// POST /customer/order/checkout for one order ('parcel' or 'bulk'). Returns the new order's
 /// number, or null when the server sent none. Throws [CheckoutException] on `error: true` or
-/// when the server placed no order (e.g. everything moved to `saved_for_later`).
-Future<({String? number, String? id})> postCheckoutOrder(
+/// when the server placed no order (e.g. everything moved to `saved_for_later`). With [isRequest] the cart goes to
+/// Vishal or the distributor as a request: there is no order number then.
+Future<({String? number, String? id, num? total, bool request})> postCheckoutOrder(
   AuthService service, {
   required String orderType,
   String deliveryPartner = '',
@@ -29,8 +30,10 @@ Future<({String? number, String? id})> postCheckoutOrder(
   CheckoutShipAddress? ship,
   String? customerRef,
   String? note,
+  bool isRequest = false,
 }) async {
   final res = await service.checkoutOrder(
+    isRequest: isRequest,
     orderType: orderType,
     deliveryPartner: deliveryPartner,
     courierMode: courierMode,
@@ -43,14 +46,14 @@ Future<({String? number, String? id})> postCheckoutOrder(
     final m = res.message?.trim() ?? '';
     throw CheckoutException(m.isNotEmpty ? m : 'Could not place the order.');
   }
-  if (res.noOrderPlaced) {
+  if (res.noOrderPlaced && !(isRequest && !res.hasSavedForLater)) {
     final m = res.message?.trim() ?? '';
     throw CheckoutException(
       m.isNotEmpty ? m : 'Nothing is in stock now, so no order was placed. Your lines are in Saved for later.',
       savedForLater: res.hasSavedForLater,
     );
   }
-  return (number: res.orderNumber, id: res.orderId);
+  return (number: res.orderNumber, id: res.orderId, total: res.totalAmount, request: res.sentAsRequest || (isRequest && res.orderNumber == null));
 }
 
 /// [postCheckoutOrder] for callers that need only the order's number.

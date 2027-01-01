@@ -15,6 +15,7 @@ typedef CartPowerDraft = ({
   CartPowerEye? left,
   num quantity,
   String unit,
+  String? oneEye, // 'R' or 'L' when lenses for one eye only are ordered
 });
 
 /// Saved by Continue on the parcel power screen; sent with the lens tapped in the product list.
@@ -55,7 +56,7 @@ Future<void> postCartItems(
 /// pair): one item per eye, each that many pieces, since every eye gets one lens per pair.
 /// Throws [AddToCartException] when the server answers with `error: true`.
 Future<void> postCartDraft(AuthService service, {required String productId, required CartPowerDraft d, String orderType = 'parcel'}) async {
-  AddToCartBodyItem item(CartPowerEye e, {String? unit}) => AddToCartBodyItem(
+  AddToCartBodyItem item(CartPowerEye e, {String? unit, String? eye}) => AddToCartBodyItem(
         productId: productId,
         sph: e.sph,
         cyl: e.cyl,
@@ -63,9 +64,10 @@ Future<void> postCartDraft(AuthService service, {required String productId, requ
         add: e.add == 0 ? null : e.add,
         quantity: d.quantity,
         unit: unit,
+        eye: eye,
       );
 
   final left = d.left;
-  final items = left == null ? [item(d.right)] : [item(d.right, unit: 'piece'), item(left, unit: 'piece')];
+  final items = left == null ? [item(d.right, eye: d.oneEye)] : [item(d.right, unit: 'piece', eye: 'R'), item(left, unit: 'piece', eye: 'L')];
   await postCartItems(service, items: items, unit: d.unit, orderType: orderType);
 }

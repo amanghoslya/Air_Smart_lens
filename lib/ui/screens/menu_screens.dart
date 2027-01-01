@@ -1,9 +1,9 @@
+import 'package:air_smart_lens/ui/SavedLines.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../Screens/Browse_Screen/Provider/creditHistoryProvider.dart';
 import '../../Screens/Browse_Screen/Provider/subCustomersProvider.dart';
-import '../../Screens/Home_Screen/Provider/cartListProvider.dart';
 import '../../Screens/Home_Screen/Provider/getSaveLetterProvider.dart';
 import '../../Screens/Home_Screen/Provider/mediaProvider.dart';
 import '../../Screens/Home_Screen/Provider/priceListProvider.dart';
@@ -32,69 +32,12 @@ Widget _miThumb(BuildContext context, String k) => ThumbBox(child: SvgIcon(Ic.mi
 
 // ---------------------------------------------------------------- pre-orders
 
-class _PreorderSavedForLaterSection extends ConsumerStatefulWidget {
+class _PreorderSavedForLaterSection extends ConsumerWidget {
   final AppState s;
   const _PreorderSavedForLaterSection({required this.s});
 
   @override
-  ConsumerState<_PreorderSavedForLaterSection> createState() => _PreorderSavedForLaterSectionState();
-}
-
-class _PreorderSavedForLaterSectionState extends ConsumerState<_PreorderSavedForLaterSection> {
-  final Set<String> _busyIds = {};
-  final Set<String> _removedIds = {};
-
-  Future<void> _moveToCart(String savedId) async {
-    if (_busyIds.contains(savedId)) return;
-    setState(() => _busyIds.add(savedId));
-    try {
-      final res = await ref.read(authServiceProvider).savedToCart(savedId);
-      if (!mounted) return;
-      if (res.error == true) {
-        setState(() => _busyIds.remove(savedId));
-        widget.s.toast(res.message ?? 'Could not move to cart');
-        return;
-      }
-      setState(() {
-        _busyIds.remove(savedId);
-        _removedIds.add(savedId);
-      });
-      ref.invalidate(getSaveLetterProvider);
-      ref.invalidate(cartListProvider);
-      widget.s.toast(res.message ?? 'Moved to cart');
-    } catch (e) {
-      if (!mounted) return;
-      setState(() => _busyIds.remove(savedId));
-      widget.s.toast('Could not move to cart');
-    }
-  }
-
-  Future<void> _deleteSaved(String savedId) async {
-    if (_busyIds.contains(savedId)) return;
-    setState(() => _busyIds.add(savedId));
-    try {
-      final res = await ref.read(authServiceProvider).deleteSaved(savedId);
-      if (!mounted) return;
-      if (res.error == true) {
-        setState(() => _busyIds.remove(savedId));
-        widget.s.toast(res.message ?? 'Could not remove saved item');
-        return;
-      }
-      setState(() {
-        _busyIds.remove(savedId);
-        _removedIds.add(savedId);
-      });
-      ref.invalidate(getSaveLetterProvider);
-      widget.s.toast(res.message ?? 'Removed from saved for later');
-    } catch (e) {
-      if (!mounted) return;
-      setState(() => _busyIds.remove(savedId));
-      widget.s.toast('Could not remove saved item');
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final c = context.c;
     final savedAsync = ref.watch(getSaveLetterProvider);
     final res = savedAsync.valueOrNull;
@@ -117,9 +60,11 @@ class _PreorderSavedForLaterSectionState extends ConsumerState<_PreorderSavedFor
 
     if (res == null) return LoadFailed('your saved items', onRetry: () => ref.invalidate(getSaveLetterProvider));
 
-    final items = (res.data?.list ?? const []).where((e) => e.id == null || !_removedIds.contains(e.id)).toList();
-    if (items.isEmpty) {
-      return Padding(
+    return SavedLines(
+      s: s,
+      items: res.data?.list ?? const [],
+      titleMargin: const EdgeInsets.only(top: 10, bottom: 8),
+      empty: Padding(
         padding: const EdgeInsets.symmetric(vertical: 48, horizontal: 24),
         child: Center(
           child: Column(
@@ -140,101 +85,7 @@ class _PreorderSavedForLaterSectionState extends ConsumerState<_PreorderSavedFor
             ],
           ),
         ),
-      );
-    }
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Sec('Saved for later · ${items.length}', margin: const EdgeInsets.only(top: 10, bottom: 8)),
-        Gap([
-          for (final item in items)
-            () {
-              final savedId = item.id ?? '';
-              final isBusy = savedId.isNotEmpty && _busyIds.contains(savedId);
-              final orderLabel = (item.orderType ?? '').toLowerCase() == 'bulk' ? 'Bulk' : 'Parcel';
-              final powerText = (item.power != null && item.power!.trim().isNotEmpty) ? item.power!.trim() : (item.rangeLabel ?? '');
-              final qtyText = item.qty != null ? '${item.qty! % 1 == 0 ? item.qty!.toInt() : item.qty} ${item.qtyUnit ?? item.unit ?? ''}'.trim() : '';
-              final subParts = [
-                orderLabel,
-                if (powerText.isNotEmpty) powerText,
-                if (qtyText.isNotEmpty) qtyText,
-              ];
-              return Opacity(
-                opacity: isBusy ? .55 : .85,
-                child: Container(
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(color: c.card, borderRadius: BorderRadius.circular(16), boxShadow: c.e1),
-                  child: Row(
-                    children: [
-                      ThumbBox(
-                        w: 52,
-                        h: 52,
-                        child: (item.brandImage != null && item.brandImage!.isNotEmpty)
-                            ? ClipRRect(
-                                borderRadius: BorderRadius.circular(10),
-                                child: Image.network(
-                                  item.brandImage!,
-                                  width: 52,
-                                  height: 52,
-                                  fit: BoxFit.cover,
-                                  errorBuilder: (_, __, ___) => SvgIcon(Ic.rx, size: 22, color: c.ink2),
-                                ),
-                              )
-                            : SvgIcon(Ic.rx, size: 22, color: c.ink2),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              item.name ?? item.productCode ?? 'Saved item',
-                              style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, color: c.ink),
-                            ),
-                            Text(
-                              subParts.join(' · '),
-                              style: TextStyle(fontSize: 11.5, color: c.ink2),
-                            ),
-                            const SizedBox(height: 4),
-                            LinkBtn(
-                              isBusy ? 'Moving...' : 'Move to cart',
-                              size: 12.5,
-                              onTap: isBusy || savedId.isEmpty ? () {} : () => _moveToCart(savedId),
-                            ),
-                          ],
-                        ),
-                      ),
-                      if (isBusy)
-                        const Padding(
-                          padding: EdgeInsets.all(8),
-                          child: SizedBox(
-                            width: 18,
-                            height: 18,
-                            child: CircularProgressIndicator.adaptive(strokeWidth: 2),
-                          ),
-                        )
-                      else
-                        IconBtn(
-                          Ic.trash,
-                          size: 18,
-                          label: 'Remove',
-                          onTap: savedId.isEmpty ? () {} : () => _deleteSaved(savedId),
-                        ),
-                    ],
-                  ),
-                ),
-              );
-            }(),
-        ]),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(2, 8, 2, 0),
-          child: Text(
-            'Saved lines are not ordered. Stock is checked again when you move them back.',
-            style: AppText.small(c),
-          ),
-        ),
-      ],
+      ),
     );
   }
 }
