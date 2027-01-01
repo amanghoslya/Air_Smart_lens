@@ -120,16 +120,16 @@ class _AccountScreenWidgetState extends ConsumerState<AccountScreenWidget> {
             ],
           ),
         ),
-        // if (s.persona != 'sub')
-        //   CardBox(
-        //     margin: const EdgeInsets.only(bottom: 12),
-        //     padding: const EdgeInsets.all(16),
-        //     child: Tots([
-        //       TotRow('Credit limit', money(limit)),
-        //       TotRow('Outstanding', money(outstanding)),
-        //       TotRow('Available', money(head), valueColor: c.good),
-        //     ]),
-        //   ),
+        if (s.persona != 'sub')
+          CardBox(
+            margin: const EdgeInsets.only(bottom: 12),
+            padding: const EdgeInsets.all(16),
+            child: Tots([
+              TotRow('Credit limit', money(limit)),
+              TotRow('Outstanding', money(outstanding ?? 0)),
+              TotRow('Available', money(head), valueColor: c.good),
+            ]),
+          ),
         Gap([
           item(
             'Profile',
