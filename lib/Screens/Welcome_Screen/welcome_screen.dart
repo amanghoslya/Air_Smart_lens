@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-
 import '../../state/app_scope.dart';
 import '../../state/app_state.dart';
 import '../../ui/shell.dart';
@@ -7,8 +6,8 @@ import '../../ui/theme.dart';
 
 /// ScreenView builder for the welcome screen used in the screen registry.
 ScreenView welcomeScreen(BuildContext context, AppState s) => ScreenView([
-  WelcomeScreen(s: s),
-], bleed: true);
+      WelcomeScreen(s: s),
+    ], bleed: true);
 
 class WelcomeScreen extends StatefulWidget {
   final AppState? s;
