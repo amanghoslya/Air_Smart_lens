@@ -21,18 +21,34 @@ class SoundService {
     try {
       await AudioPlayer.global.setAudioContext(AudioContextConfig(focus: AudioContextConfigFocus.mixWithOthers, respectSilence: true).build());
     } catch (_) {}
+    // Loaded in the background so app start does not wait for it.
+    unawaited(_load());
+  }
+
+  Future<void> _load() async {
     for (final f in _files) {
       // Ticks can fire quickly on a fast flick, so they get a few players each.
       final n = f.startsWith('tick') ? 4 : 1;
-      _pool[f] = [
-        for (var i = 0; i < n; i++)
-          AudioPlayer()
-            ..setPlayerMode(PlayerMode.lowLatency)
-            ..setReleaseMode(ReleaseMode.stop),
-      ];
-      for (final p in _pool[f]!) {
-        unawaited(p.setSource(AssetSource('sounds/$f.wav')).catchError((_) {}));
+      final players = <AudioPlayer>[];
+      for (var i = 0; i < n; i++) {
+        final p = AudioPlayer();
+        try {
+          await p.setPlayerMode(PlayerMode.lowLatency);
+        } catch (_) {}
+        try {
+          await p.setReleaseMode(ReleaseMode.stop);
+          // One player at a time, each waiting until its sound is loaded. In
+          // Android's low-latency mode, players of the same file share the
+          // first player's loaded sound; a player set up while that load is
+          // still running never gets it and stays silent. With four tick
+          // players loaded together, only one in four wheel steps clicked.
+          await p.setSource(AssetSource('sounds/$f.wav')).timeout(const Duration(seconds: 5));
+          players.add(p);
+        } catch (_) {
+          unawaited(p.dispose().catchError((_) {}));
+        }
       }
+      _pool[f] = players;
     }
   }
 
@@ -66,8 +82,8 @@ class SoundService {
       kind == 'minor'
           ? HapticFeedback.selectionClick
           : kind == 'major'
-          ? HapticFeedback.lightImpact
-          : HapticFeedback.mediumImpact,
+              ? HapticFeedback.lightImpact
+              : HapticFeedback.mediumImpact,
     );
   }
 

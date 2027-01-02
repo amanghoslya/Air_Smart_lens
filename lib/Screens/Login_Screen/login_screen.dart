@@ -4,7 +4,6 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 import 'package:pinput/pinput.dart';
-
 import '../../core/AuthService/AuthServiceProvider.dart';
 import '../../core/Utils/device_id.dart';
 import '../../core/Utils/pretty.dio.dart';
@@ -74,7 +73,6 @@ Future<void> _handleVerifyOtp(
     s.toast('Please enter the complete 6-digit OTP');
     return;
   }
-
   s.showLoader('Verifying code...', null);
   try {
     final deviceId = await DeviceHelper.getDeviceId();

@@ -121,6 +121,7 @@ class RangeProductItem {
   num? maxCyl;
   String? rangeLabel;
   num? price;
+  num? pricePerPair;
   bool? isNegotiated;
   bool? available;
   String? read;
@@ -142,6 +143,7 @@ class RangeProductItem {
     this.maxCyl,
     this.rangeLabel,
     this.price,
+    this.pricePerPair,
     this.isNegotiated,
     this.available,
     this.read,
@@ -178,6 +180,9 @@ class RangeProductItem {
         price: json['price'] is num
             ? json['price']
             : (json['price'] != null ? num.tryParse(json['price'].toString()) : null),
+        pricePerPair: json['price_per_pair'] is num
+            ? json['price_per_pair']
+            : (json['price_per_pair'] != null ? num.tryParse(json['price_per_pair'].toString()) : null),
         isNegotiated: json['is_negotiated'] is bool
             ? json['is_negotiated']
             : (json['isNegotiated'] is bool ? json['isNegotiated'] : null),
@@ -202,6 +207,7 @@ class RangeProductItem {
         'max_cyl': maxCyl,
         'range_label': rangeLabel,
         'price': price,
+        'price_per_pair': pricePerPair,
         'is_negotiated': isNegotiated,
         'available': available,
         'read': read,

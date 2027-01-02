@@ -1308,7 +1308,6 @@ class _ApiParcelLensTypeCardsState extends ConsumerState<ApiParcelLensTypeCards>
     final c = context.c;
     final s = widget.s;
     final state = ref.watch(catalogProvider);
-
     // Initial loading state while API call is in progress (clean loader without text)
     if (state.isLoading && state.lensTypes.isEmpty) {
       return SizedBox(
@@ -1318,19 +1317,15 @@ class _ApiParcelLensTypeCardsState extends ConsumerState<ApiParcelLensTypeCards>
         ),
       );
     }
-
     final List<Widget> cardWidgets = [];
-
     if (state.lensTypes.isNotEmpty) {
       for (final item in state.lensTypes) {
         final title = (item.name?.trim().isNotEmpty == true) ? item.name!.trim() : 'Lens';
         final typeKey = _resolveLensType(title);
-
         // RX lens ko comment out / skip kiya gaya hai (Parcel screen me sirf 3 lenses hi show honge)
         if (typeKey == 'RX' || title.toLowerCase() == 'rx' || title.toLowerCase().startsWith('rx')) {
           continue; // RX lens commented out / excluded
         }
-
         final meta = _staticMeta[typeKey] ??
             (
               image: 'max1_face',

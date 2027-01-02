@@ -842,9 +842,9 @@ class ApiRangeProdsBody extends ConsumerWidget {
                                 crossAxisAlignment: WrapCrossAlignment.center,
                                 spacing: 6,
                                 children: [
-                                  if (prod.price != null && prod.price! > 0 && s.showPrice) ...[
+                                  if ((prod.pricePerPair ?? prod.price) != null && (prod.pricePerPair ?? prod.price)! > 0 && s.showPrice) ...[
                                     Text(
-                                      money(prod.price!),
+                                      money((prod.pricePerPair ?? prod.price)!),
                                       style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: c.ink, fontFeatures: kTabular),
                                     ),
                                     Text(' / pair', style: TextStyle(fontSize: 12, color: c.ink2)),
@@ -903,9 +903,9 @@ class ApiRangeProdsBody extends ConsumerWidget {
                               crossAxisAlignment: WrapCrossAlignment.center,
                               spacing: 6,
                               children: [
-                                if (prod.price != null && prod.price! > 0 && s.showPrice) ...[
+                                if ((prod.pricePerPair ?? prod.price) != null && (prod.pricePerPair ?? prod.price)! > 0 && s.showPrice) ...[
                                   Text(
-                                    money(prod.price!),
+                                    money((prod.pricePerPair ?? prod.price)!),
                                     style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: c.ink, fontFeatures: kTabular),
                                   ),
                                   Text(' / pair', style: TextStyle(fontSize: 12, color: c.ink2)),

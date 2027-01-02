@@ -414,7 +414,7 @@
 //     foot = Expanded(
 //       child: _RxAddRow(
 //         s: s,
-//         addLabel: 'Add${s.showPrice && unit != null ? ' · ${money(unit * pairsOf(pe, s.aq))}' : ''}',
+//         addLabel: 'Add${s.showPrice && unit != null ? ' · ${money(unit * (fx.apiId != null ? 2 : 1) * pairsOf(pe, s.aq))}' : ''}',
 //         onAdd: fxm != null && !fxm.mto && !na && !s.needCyl ? (ref) => addQuickLensToCart(ref, s, fxm) : null,
 //       ),
 //     );
@@ -2331,7 +2331,7 @@ ScreenView rxScreen(BuildContext context, AppState s) {
     foot = Expanded(
       child: _RxAddRow(
         s: s,
-        addLabel: 'Add${s.showPrice && unit != null ? ' · ${money(unit * pairsOf(pe, s.aq))}' : ''}',
+        addLabel: 'Add${s.showPrice && unit != null ? ' · ${money(unit * (fx.apiId != null ? 2 : 1) * pairsOf(pe, s.aq))}' : ''}',
         onAdd: fxm != null && !fxm.mto && !na && !s.needCyl ? (ref) => addQuickLensToCart(ref, s, fxm) : null,
       ),
     );
