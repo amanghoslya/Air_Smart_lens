@@ -3132,6 +3132,7 @@ Widget matchRow(BuildContext context, AppState s, Match x, {VoidCallback? onTap}
   if (!x.mto && st.state == 'in') st = s.logic.powStock(x); // 30 Oct: the status of the exact power
   final ok = !const ['na', 'soon', 'zero'].contains(st.state);
   final price = s.logic.pairPrice(p, x.li, x.liL);
+  final displayPrice = price != null ? (p.apiId != null ? price * 2 : price) : null;
   final rangeTxt = x.mto ? 'any axis, 10° steps' : rg(p.lines[x.li].range);
   final subParts = <String>[
     typeName[p.ptype] ?? p.ptype,
@@ -3145,7 +3146,7 @@ Widget matchRow(BuildContext context, AppState s, Match x, {VoidCallback? onTap}
     title: shortName(p),
     sub: subParts.join(' · '),
     extra: [
-      PriceLineText(price: price != null && s.showPrice ? money(price) : '', suffix: price != null && s.showPrice ? ' / pair' : '', tag: StockTag(st)),
+      PriceLineText(price: displayPrice != null && s.showPrice ? money(displayPrice) : '', suffix: displayPrice != null && s.showPrice ? ' / pair' : '', tag: StockTag(st)),
       if (x.diff) const FlagTag('Different power: check before ordering'),
     ],
     chevron: true,

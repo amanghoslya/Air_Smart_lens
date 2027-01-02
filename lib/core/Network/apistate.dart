@@ -441,6 +441,10 @@ abstract class ApiState {
     @Query('type') String? type,
   );
 
+  /// Lowers quantities of an order or removes lines (quantity 0). Body: {items: [...]}.
+  @POST("/customer/order/{id}/change")
+  Future<ApiDataResModel> changeOrder(@Path("id") String id, @Body() Map<String, dynamic> body);
+
   @POST("/customer/order/{id}/cancel")
   Future<OrderCancelledResModel> orderCancelled(
     @Path("id") String id,

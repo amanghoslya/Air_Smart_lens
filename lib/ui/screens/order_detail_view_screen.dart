@@ -1649,6 +1649,7 @@ import '../../Screens/Home_Screen/Provider/OrderDetailsProvider.dart';
 import '../../core/Data/responseModel/OrderDetailsResModel.dart' as detail_model;
 import '../../core/Data/responseModel/OrderListResModel.dart' hide Data;
 import '../../core/format.dart';
+import '../../core/orderWindow.dart' show orderStatusLabel;
 import '../../state/app_state.dart';
 import '../theme.dart';
 
@@ -1726,6 +1727,14 @@ class OrderDetailViewScreen extends ConsumerWidget {
         ? _formatStatus(apiDetail!.status!)
         : (order?.status?.isNotEmpty == true ? _formatStatus(order!.status!) : (mockStatus.isNotEmpty ? mockStatus : 'Pending'));
 
+    // The pill shows the server's word for the order's step ("Accepted"), as on the website
+    final statusLabel = orderStatusLabel(
+          status: apiDetail?.status ?? order?.status,
+          stepLabel: apiDetail?.stepLabel ?? order?.stepLabel,
+          cancelLabel: apiDetail?.cancelLabel ?? order?.cancelLabel,
+        ) ??
+        status;
+
     // Dynamic courier & tracking
     final courierName = apiDetail?.deliveryPartner?.trim().isNotEmpty == true
         ? apiDetail!.deliveryPartner!.trim()
@@ -1774,7 +1783,7 @@ class OrderDetailViewScreen extends ConsumerWidget {
 
     final totalPcs = items.fold<int>(
       0,
-      (sum, it) => sum + ((it.requestedQuantity ?? it.allocatedQuantity ?? it.unitQuantity ?? 1) as int),
+      (sum, it) => sum + ((it.requestedQuantity ?? it.allocatedQuantity ?? it.unitQuantity ?? 1) as num).toInt(),
     );
     final totalPairs = (totalPcs / 2);
 
@@ -1828,6 +1837,7 @@ class OrderDetailViewScreen extends ConsumerWidget {
                 context: context,
                 orderId: displayOrderId,
                 status: status,
+                statusLabel: statusLabel,
                 placedDateStr: placedDateStr,
                 courierName: courierName,
                 receiptUrl: receiptUrl,
@@ -1881,7 +1891,10 @@ class OrderDetailViewScreen extends ConsumerWidget {
 
               final orderStatusCard = _buildOrderStatusCard(
                 status: status,
-                isStockWait: isStockWait,
+                statusLabel: statusLabel,
+                steps: apiDetail?.steps ?? const [],
+                loading: detailsAsync?.isLoading == true,
+                onRetry: () => ref.invalidate(orderDetailsProvider(targetId)),
                 placedDateStr: placedDateStr,
                 updatedDateStr: updatedDateStr,
                 courierName: courierName,
@@ -1972,6 +1985,7 @@ class OrderDetailViewScreen extends ConsumerWidget {
     required BuildContext context,
     required String orderId,
     required String status,
+    required String statusLabel,
     required String placedDateStr,
     required String courierName,
     String? receiptUrl,
@@ -2007,7 +2021,7 @@ class OrderDetailViewScreen extends ConsumerWidget {
                       letterSpacing: -0.5,
                     ),
                   ),
-                  _buildStatusPill(status, isDark: isDark),
+                  _buildStatusPill(status, label: statusLabel, isDark: isDark),
                 ],
               ),
             ),
@@ -2464,8 +2478,8 @@ class OrderDetailViewScreen extends ConsumerWidget {
   }
 
   Widget _buildPaymentSummaryCard({
-    int urgentSurcharge = 0,
-    int cartageCharge = 0,
+    num urgentSurcharge = 0,
+    num cartageCharge = 0,
     required double subtotal,
     required double totalPairs,
     required int gstRate,
@@ -2582,7 +2596,10 @@ class OrderDetailViewScreen extends ConsumerWidget {
 
   Widget _buildOrderStatusCard({
     required String status,
-    required bool isStockWait,
+    required String statusLabel,
+    required List<detail_model.OrderStep> steps,
+    required bool loading,
+    required VoidCallback onRetry,
     required String placedDateStr,
     String? updatedDateStr,
     required String courierName,
@@ -2620,7 +2637,7 @@ class OrderDetailViewScreen extends ConsumerWidget {
                     color: textPrimary,
                   ),
                 ),
-                _buildStatusPill(status, isDark: isDark),
+                _buildStatusPill(status, label: statusLabel, isDark: isDark),
               ],
             ),
             const SizedBox(height: 20),
@@ -2784,16 +2801,6 @@ class OrderDetailViewScreen extends ConsumerWidget {
         ),
       );
     }
-    final isPlaced = true;
-    final isAwaiting = isStockWait || lower.contains('awaiting');
-    final isProcessing = lower.contains('processing') || lower.contains('pack');
-    final isDispatched = lower.contains('dispatch') || lower.contains('handed') || lower.contains('transit');
-    final isDelivered = lower.contains('deliver');
-
-    final courierSub = courierName.isNotEmpty
-        ? 'Assigned to $courierName${trackingNo != null ? ' · $trackingNo' : ''}'
-        : (trackingNo != null ? 'Tracking: $trackingNo' : 'Awaiting dispatch assignment');
-
     return Container(
       decoration: BoxDecoration(
         color: cardBg,
@@ -2815,60 +2822,35 @@ class OrderDetailViewScreen extends ConsumerWidget {
                   color: textPrimary,
                 ),
               ),
-              _buildStatusPill(status, isDark: isDark),
+              _buildStatusPill(status, label: statusLabel, isDark: isDark),
             ],
           ),
           const SizedBox(height: 20),
-          _buildTimelineItem(
-            isDone: isPlaced,
-            isCurrent: !isAwaiting && !isProcessing && !isDispatched && !isDelivered,
-            iconType: 1, // check
-            title: 'Order Placed',
-            subtitle: placedDateStr.isNotEmpty ? placedDateStr : 'Order received',
-            isLast: false,
-            isDark: isDark,
-            textPrimary: textPrimary,
-            textSecondary: textSecondary,
-            textMuted: textMuted,
-          ),
-          _buildTimelineItem(
-            isDone: isProcessing || isDispatched || isDelivered,
-            isCurrent: isAwaiting,
-            iconType: 2, // warning exclamation
-            title: 'Awaiting Stock',
-            hasCurrentBadge: isAwaiting,
-            subtitle: 'Some lenses are currently awaiting stock and will be allocated as soon as available.',
-            updatedTime: placedDateStr.isNotEmpty ? 'Updated: $placedDateStr' : null,
-            isLast: false,
-            isDark: isDark,
-            textPrimary: textPrimary,
-            textSecondary: textSecondary,
-            textMuted: textMuted,
-          ),
-          _buildTimelineItem(
-            isDone: isDispatched || isDelivered,
-            isCurrent: isProcessing,
-            stepNumber: 3,
-            title: 'Processing & Packing',
-            subtitle: isAwaiting ? 'Will begin as soon as stock is allocated' : 'Order is being packed and prepared',
-            isLast: false,
-            isDark: isDark,
-            textPrimary: textPrimary,
-            textSecondary: textSecondary,
-            textMuted: textMuted,
-          ),
-          _buildTimelineItem(
-            isDone: isDelivered,
-            isCurrent: isDispatched,
-            stepNumber: 4,
-            title: 'Dispatched',
-            subtitle: courierSub,
-            isLast: true,
-            isDark: isDark,
-            textPrimary: textPrimary,
-            textSecondary: textSecondary,
-            textMuted: textMuted,
-          ),
+          if (steps.isEmpty && loading)
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 16),
+              child: Center(child: SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2))),
+            ),
+          if (steps.isEmpty && !loading)
+            GestureDetector(
+              onTap: onRetry,
+              child: Text('Could not load the order steps. Tap to try again.', style: TextStyle(fontSize: 12.5, color: textSecondary)),
+            ),
+          // the steps of the order as the server sends them
+          for (final (i, x) in steps.indexed)
+            _buildTimelineItem(
+              isDone: x.done,
+              isCurrent: x.current,
+              stepNumber: x.n,
+              title: x.label,
+              hasCurrentBadge: x.current,
+              subtitle: x.sub,
+              isLast: i == steps.length - 1,
+              isDark: isDark,
+              textPrimary: textPrimary,
+              textSecondary: textSecondary,
+              textMuted: textMuted,
+            ),
         ],
       ),
     );
@@ -3168,7 +3150,8 @@ class OrderDetailViewScreen extends ConsumerWidget {
     );
   }
 
-  Widget _buildStatusPill(String status, {required bool isDark}) {
+  /// [status] gives the colour, [label] is what it says.
+  Widget _buildStatusPill(String status, {required String label, required bool isDark}) {
     Color bg = isDark ? const Color(0xFF382A14) : const Color(0xFFFEF3C7);
     Color fg = isDark ? const Color(0xFFE5A93C) : const Color(0xFFB45309);
     Color border = isDark ? const Color(0xFF57411C) : const Color(0xFFFDE68A);
@@ -3192,7 +3175,7 @@ class OrderDetailViewScreen extends ConsumerWidget {
         border: Border.all(color: border),
       ),
       child: Text(
-        status,
+        label,
         style: TextStyle(
           color: fg,
           fontSize: 11,

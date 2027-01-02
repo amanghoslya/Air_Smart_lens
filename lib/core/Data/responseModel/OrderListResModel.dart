@@ -102,7 +102,17 @@ class ListElement {
   int? updatedAt;
   int? v;
 
+  /// The server's word on Change / Cancel order; null when it sent none.
+  bool? canChange;
+
+  /// Where the order is now, in the server's words ("Accepted"); null when it sent none.
+  String? stepLabel;
+  String? cancelLabel;
+
   ListElement({
+    this.stepLabel,
+    this.cancelLabel,
+    this.canChange,
     this.id,
     this.orderNumber,
     this.customerId,
@@ -142,6 +152,9 @@ class ListElement {
   });
 
   factory ListElement.fromJson(Map<String, dynamic> json) => ListElement(
+        stepLabel: json["step_label"]?.toString(),
+        cancelLabel: json["cancel_label"]?.toString(),
+        canChange: json["can_change"] is bool ? json["can_change"] : null,
         id: json["_id"]?.toString(),
         orderNumber: json["order_number"]?.toString(),
         customerId: json["customer_id"]?.toString(),
@@ -237,7 +250,13 @@ class Item {
   String? id;
   String? brandImage;
 
+  /// The quantities as the server sent them: 1.5 pairs stay 1.5 (the whole numbers above cut them).
+  num? exactRequestedQuantity;
+  num? exactUnitQuantity;
+
   Item({
+    this.exactRequestedQuantity,
+    this.exactUnitQuantity,
     this.productId,
     this.sph,
     this.cyl,
@@ -256,6 +275,8 @@ class Item {
   });
 
   factory Item.fromJson(Map<String, dynamic> json) => Item(
+        exactRequestedQuantity: json["requested_quantity"] as num?,
+        exactUnitQuantity: json["unit_quantity"] as num?,
         productId: json["product_id"] == null ? null : ProductId.fromJson(json["product_id"]),
         sph: json["sph"] != null ? (json["sph"] as num).toDouble() : null,
         cyl: json["cyl"] != null ? (json["cyl"] as num).toDouble() : null,

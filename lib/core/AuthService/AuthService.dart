@@ -936,6 +936,9 @@ class AuthService {
     }
   }
 
+  /// POST /customer/order/{id}/change: every line of the order with its new quantity, 0 for a removed one.
+  Future<ApiDataResModel> changeOrder({required String id, required List<Map<String, dynamic>> items}) => api.changeOrder(id, {'items': items});
+
   Future<OrderCancelledResModel> orderCancelledData({
     required String id,
   }) async {

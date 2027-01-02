@@ -1,4 +1,7 @@
+import 'dart:async';
 import 'dart:developer';
+import 'package:air_smart_lens/core/orderWindow.dart';
+import 'package:air_smart_lens/ui/ChangeOrderDialog.dart';
 import 'package:air_smart_lens/ui/SavedLines.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -1125,7 +1128,9 @@ ScreenView checkoutScreen(BuildContext context, AppState s) {
                 'This login sends a request instead of placing an order. ${toDistributor ? 'Your distributor' : 'Vishal'} will confirm it. The address and courier can be written in the note.',
               )
             : s.canOrder
-                ? NoteBox.text('You can change or cancel the order for one hour after placing it.')
+                ? (DateTime.now().isBefore(orderChangeUntil(DateTime.now()))
+                    ? NoteBox.text('You can change or cancel the order until 5:00 pm today.')
+                    : const SizedBox.shrink())
                 : NoteBox.text(
                     s.persona == 'staff'
                         ? 'Your login can build the order but not place it. It is saved in the shop cart for the owner to place.'
@@ -1230,7 +1235,12 @@ Future<void> _cancelPlaced(BuildContext context, AppState s) async {
     title: 'Cancel this order?',
     message: 'The whole order will be cancelled.',
   );
-  if (ok != true || !await _cancelOnServer(container, s, 'Cancelling your order')) return;
+  if (ok != true) return;
+  if (s.lastOrder?.open != true) {
+    s.toast('This order can no longer be cancelled.');
+    return;
+  }
+  if (!await _cancelOnServer(container, s, 'Cancelling your order')) return;
   s.cancelOrder();
 }
 
@@ -1276,6 +1286,49 @@ Future<bool> _cancelOnServer(ProviderContainer container, AppState s, String tex
     s.toast(cartErrorText(e, 'Could not cancel the order. Try again.'));
     return false;
   }
+}
+
+/// Shows [child] until [until]; it goes away by itself at that time.
+class _HideAfter extends StatefulWidget {
+  final DateTime until;
+  final Widget child;
+  const _HideAfter(this.until, {required this.child});
+  @override
+  State<_HideAfter> createState() => _HideAfterState();
+}
+
+class _HideAfterState extends State<_HideAfter> {
+  Timer? _timer;
+
+  void _arm() {
+    _timer?.cancel();
+    final left = widget.until.difference(DateTime.now());
+    if (left.isNegative) return;
+    _timer = Timer(left + const Duration(seconds: 1), () {
+      if (mounted) setState(() {});
+    });
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _arm();
+  }
+
+  @override
+  void didUpdateWidget(_HideAfter old) {
+    super.didUpdateWidget(old);
+    if (old.until != widget.until) _arm();
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => DateTime.now().isBefore(widget.until) ? widget.child : const SizedBox.shrink();
 }
 
 ScreenView placedScreen(BuildContext context, AppState s) {
@@ -1380,32 +1433,35 @@ ScreenView placedScreen(BuildContext context, AppState s) {
                         kind: 'warn',
                       ),
                     if (open)
-                      NoteBox(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text.rich(
-                              TextSpan(
+                      _HideAfter(
+                        lo.until,
+                        child: NoteBox(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text.rich(
+                                TextSpan(
+                                  children: [
+                                    const TextSpan(text: 'You can change or cancel this order until '),
+                                    TextSpan(
+                                      text: hhmm(lo.until),
+                                      style: const TextStyle(fontWeight: FontWeight.w600),
+                                    ),
+                                    const TextSpan(text: '.'),
+                                  ],
+                                ),
+                              ),
+                              const SizedBox(height: 8),
+                              Wrap(
+                                spacing: 8,
+                                runSpacing: 6,
                                 children: [
-                                  const TextSpan(text: 'You can change or cancel this order until '),
-                                  TextSpan(
-                                    text: hhmm(lo.until),
-                                    style: const TextStyle(fontWeight: FontWeight.w600),
-                                  ),
-                                  const TextSpan(text: '.'),
+                                  SBtn('Change order', onTap: () => _changePlaced(context, s)),
+                                  SBtn('Cancel order', onTap: () => _cancelPlaced(context, s)),
                                 ],
                               ),
-                            ),
-                            const SizedBox(height: 8),
-                            Wrap(
-                              spacing: 8,
-                              runSpacing: 6,
-                              children: [
-                                SBtn('Change order', onTap: () => _changePlaced(context, s)),
-                                SBtn('Cancel order', onTap: () => _cancelPlaced(context, s)),
-                              ],
-                            ),
-                          ],
+                            ],
+                          ),
                         ),
                       ),
                   ],
@@ -1430,30 +1486,6 @@ ScreenView placedScreen(BuildContext context, AppState s) {
 
 // ---------------------------------------------------------------- orders
 
-const Set<String> _cancellableOrderStatuses = {
-  'PLACED',
-  'RECEIVED',
-  'AWAITING_STOCK',
-  'AVAILABILITY_CHECKED',
-  'CONFIRMED',
-  'PICKING',
-};
-
-/// Orders can only be cancelled up to `PICKING`; from `PACKING` onwards
-/// (`PACKING`, `DISPATCHED`, `DELIVERED`, `CANCELLED`), cancellation is disallowed.
-bool canCancelOrderStatus(String? status, {bool isDeleted = false, int? createdAt}) {
-  if (isDeleted) return false;
-  final normalized = (status ?? '').trim().toUpperCase().replaceAll(' ', '_');
-  if (!_cancellableOrderStatuses.contains(normalized)) return false;
-  if (createdAt != null && createdAt > 0) {
-    final ms = createdAt < 1000000000000 ? createdAt * 1000 : createdAt;
-    final localCreated = DateTime.fromMillisecondsSinceEpoch(ms).toLocal();
-    final cutoff = DateTime(localCreated.year, localCreated.month, localCreated.day, 17);
-    if (DateTime.now().isAfter(cutoff)) return false;
-  }
-  return true;
-}
-
 ScreenView ordersScreen(BuildContext context, AppState s) => ScreenView([
       OrdersScreenWidget(s: s),
     ]);
@@ -1469,10 +1501,24 @@ class OrdersScreenWidget extends ConsumerStatefulWidget {
 
 class _OrdersScreenWidgetState extends ConsumerState<OrdersScreenWidget> {
   bool _showRx = false;
+  Timer? _fivePm;
+
+  @override
+  void dispose() {
+    _fivePm?.cancel();
+    super.dispose();
+  }
 
   @override
   void initState() {
     super.initState();
+    // at 5 pm Change order and Cancel order leave the cards, also while the list is open
+    final left = orderChangeUntil(DateTime.now()).difference(DateTime.now());
+    if (!left.isNegative) {
+      _fivePm = Timer(left + const Duration(seconds: 1), () {
+        if (mounted) setState(() {});
+      });
+    }
     if (OrdersScreenWidget.startOnRx) {
       _showRx = true;
       OrdersScreenWidget.startOnRx = false;
@@ -1810,7 +1856,8 @@ class _OrdersScreenWidgetState extends ConsumerState<OrdersScreenWidget> {
     final displayOrderNum = orderNum.startsWith('#') ? orderNum : '#$orderNum';
 
     final dateStr = _formatDate(o);
-    final statusStr = _statusText(o.status);
+    // the server's own word for the step the order is at; the plain status when it sends none
+    final statusStr = orderStatusLabel(status: o.status, stepLabel: o.stepLabel, cancelLabel: o.cancelLabel) ?? _statusText(o.status);
     final statusK = _statusKind(o.status);
     final isCancelled = (o.status?.toUpperCase() == 'CANCELLED') || (o.isDeleted == true);
     final isStockWait = !isCancelled && (o.isStockWait == true || o.status?.toUpperCase() == 'AWAITING_STOCK');
@@ -2046,22 +2093,21 @@ class _OrdersScreenWidgetState extends ConsumerState<OrdersScreenWidget> {
                   'View details',
                   onTap: openDetailScreen,
                 ),
-                SBtn(
-                  'Tracking photo',
-                  onTap: () {
-                    final img = o.receiptImageUrl?.trim();
-                    if (img != null && img.isNotEmpty) {
-                      _showReceiptDialog(context, img);
-                    } else {
-                      s.info('Courier receipt photo with the tracking number opens here');
-                    }
-                  },
-                ),
+                if (trackingPhotoOf(o) case final photo?)
+                  SBtn(
+                    'Tracking photo',
+                    onTap: () => _showReceiptDialog(context, photo),
+                  ),
                 SBtn(
                   'Invoice PDF',
                   onTap: () => s.info('Invoice PDF opens here, ready to share'),
                 ),
-                if (canCancelOrderStatus(o.status, isDeleted: o.isDeleted == true, createdAt: o.createdAt))
+                if (canChangeOrder(o) && (o.items ?? const []).isNotEmpty)
+                  SBtn(
+                    'Change order',
+                    onTap: () => canChangeOrder(o) ? showChangeOrderDialog(context, o, displayOrderNum) : setState(() {}),
+                  ),
+                if (canChangeOrder(o))
                   GestureDetector(
                     onTap: () => _showCancelOrderDialog(context, ref, o),
                     child: Container(
@@ -2092,44 +2138,39 @@ class _OrdersScreenWidgetState extends ConsumerState<OrdersScreenWidget> {
     );
   }
 
+  /// The courier's receipt photo on the whole screen; two fingers zoom it.
   void _showReceiptDialog(BuildContext context, String url) {
-    final c = context.c;
-    final isDark = c.dark;
     showDialog(
       context: context,
-      builder: (ctx) => Dialog(
-        backgroundColor: Colors.transparent,
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(16),
-          child: Container(
-            color: isDark ? const Color(0xFF161922) : Colors.white,
-            padding: const EdgeInsets.all(12),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Text('Courier Receipt', style: TextStyle(fontWeight: FontWeight.bold, color: isDark ? Colors.white : Colors.black)),
-                    IconButton(
-                      icon: Icon(Icons.close, size: 20, color: isDark ? Colors.white70 : Colors.black87),
-                      onPressed: () => Navigator.of(ctx).pop(),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 8),
-                InteractiveViewer(
+      builder: (ctx) => Dialog.fullscreen(
+        backgroundColor: Colors.black,
+        child: SafeArea(
+          child: Stack(
+            children: [
+              Positioned.fill(
+                child: InteractiveViewer(
+                  maxScale: 5,
                   child: Image.network(
                     url,
                     fit: BoxFit.contain,
-                    errorBuilder: (_, __, ___) => const Padding(
-                      padding: EdgeInsets.all(24),
-                      child: Text('Unable to load receipt image'),
+                    loadingBuilder: (_, child, p) => p == null ? child : const Center(child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2)),
+                    errorBuilder: (_, __, ___) => const Center(
+                      child: Text('Unable to load the tracking photo', style: TextStyle(color: Colors.white)),
                     ),
                   ),
                 ),
-              ],
-            ),
+              ),
+              Positioned(
+                top: 8,
+                right: 8,
+                child: IconButton(
+                  tooltip: 'Close',
+                  style: IconButton.styleFrom(backgroundColor: Colors.black54),
+                  icon: const Icon(Icons.close, color: Colors.white),
+                  onPressed: () => Navigator.of(ctx).pop(),
+                ),
+              ),
+            ],
           ),
         ),
       ),
@@ -2573,7 +2614,7 @@ class _OrdersScreenWidgetState extends ConsumerState<OrdersScreenWidget> {
   }
 
   void _showCancelOrderDialog(BuildContext context, WidgetRef ref, ListElement o) {
-    if (!canCancelOrderStatus(o.status, isDeleted: o.isDeleted == true)) return;
+    if (!canChangeOrder(o)) return setState(() {});
     final c = context.c;
     final isDark = c.dark;
     final orderNum = (o.orderNumber != null && o.orderNumber!.isNotEmpty)
@@ -2870,6 +2911,11 @@ class _OrdersScreenWidgetState extends ConsumerState<OrdersScreenWidget> {
                                     setModalState(() {
                                       errorMessage = 'Invalid order ID';
                                     });
+                                    return;
+                                  }
+
+                                  if (!canChangeOrder(o)) {
+                                    setModalState(() => errorMessage = 'This order can no longer be cancelled.');
                                     return;
                                   }
 

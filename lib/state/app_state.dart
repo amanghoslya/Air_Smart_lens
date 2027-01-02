@@ -2660,6 +2660,7 @@ import 'dart:collection';
 import 'dart:convert';
 import 'dart:math' as math;
 
+import 'package:air_smart_lens/core/orderWindow.dart';
 import 'package:flutter/foundation.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 
@@ -2667,6 +2668,7 @@ import '../core/brands.dart';
 import '../core/Data/responseModel/brandsResModel.dart';
 import '../core/Data/responseModel/catalogResModel.dart' as catalog_res;
 import '../core/Data/responseModel/SearchPowerResModel.dart' as power_res;
+
 import '../core/Data/responseModel/productDetailsResModel.dart';
 import '../core/catalog_data.dart';
 import '../core/format.dart';
@@ -4611,7 +4613,7 @@ class AppState extends ChangeNotifier {
       n: t.n,
       v: total != null && total > 0 ? total.toDouble() : t.v,
       cart: mine.map((c) => c.copy()).toList(),
-      until: until ?? DateTime.now().add(const Duration(hours: 1)),
+      until: until ?? orderChangeUntil(DateTime.now()), // 5 pm today
       as: sentAs,
       number: number ?? content.nextOrderNumber,
       group: g,
@@ -4637,7 +4639,7 @@ class AppState extends ChangeNotifier {
 
   void changeOrder() {
     final lo = lastOrder;
-    if (lo == null || DateTime.now().isAfter(lo.until)) return;
+    if (lo == null) return; // the 5 pm limit was checked before the order was opened on the server
     final others = List.of(cart);
     cart
       ..clear()
