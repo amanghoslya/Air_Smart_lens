@@ -332,6 +332,7 @@ class _LoginFormState extends ConsumerState<LoginForm> {
           label: 'Mobile number',
           enabled: !isOtpSent,
           readOnly: isOtpSent,
+          maxLength: 10,
           onChanged: (_) => _sync(),
           style: TextStyle(fontSize: 14, color: c.ink, fontFeatures: kTabular),
         ),

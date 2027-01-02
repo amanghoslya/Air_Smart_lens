@@ -2770,6 +2770,7 @@ class FieldBox extends StatelessWidget {
   final String? label;
   final bool? enabled;
   final bool readOnly;
+  final int? maxLength;
   const FieldBox({
     super.key,
     required this.controller,
@@ -2781,6 +2782,7 @@ class FieldBox extends StatelessWidget {
     this.label,
     this.enabled,
     this.readOnly = false,
+    this.maxLength,
   });
   @override
   Widget build(BuildContext context) {
@@ -2794,9 +2796,11 @@ class FieldBox extends StatelessWidget {
         textAlign: align,
         enabled: enabled,
         readOnly: readOnly,
+        maxLength: maxLength,
         style: style ?? TextStyle(fontSize: 14, color: c.ink),
         decoration: InputDecoration(
           isDense: true,
+          counterText: '',
           hintText: hint,
           hintStyle: TextStyle(color: c.mute),
           filled: true,
